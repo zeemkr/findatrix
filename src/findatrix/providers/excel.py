@@ -18,13 +18,18 @@ def excel_date(value):
 
 
 class ExcelProvider:
-    def __init__(self, book, timeout, stock_cells, price_field):
+    def __init__(self, book=None, timeout=30, stock_cells=None, price_field="Price"):
         self.book = book
         self.timeout = timeout
         self.stock_cells = dict(stock_cells or {})
         self.price_field = price_field
 
+    def _require_book(self):
+        if self.book is None:
+            raise DataError('Set client.providers["excel"].book before using the Excel provider')
+
     def _stock_cell(self, symbol):
+        self._require_book()
         if symbol not in self.stock_cells:
             raise DataError("Configure stock_cells with this symbol's linked Stocks cell")
         sheet_name, address = self.stock_cells[symbol]
@@ -147,6 +152,7 @@ class ExcelProvider:
 
     async def get_info(self, symbol):
         """Resolve a symbol to a Stocks entity and return all its fields."""
+        self._require_book()
         if symbol in self.stock_cells:
             return await self.fields(symbol)
 
@@ -158,6 +164,7 @@ class ExcelProvider:
             return await reader.fields(symbol)
 
     async def price(self, symbol):
+        self._require_book()
         field = self.price_field.replace('"', '""')
         async with scratch(self.book) as sheet:
             if symbol in self.stock_cells:
@@ -169,6 +176,7 @@ class ExcelProvider:
                                   self.timeout)
 
     async def history(self, symbol, start, end):
+        self._require_book()
         escaped = symbol.replace('"', '""')
         formula = (f'=STOCKHISTORY("{escaped}",{excel_date(start)},'
                    f'{excel_date(end - DAY)},0,0,0,2,3,4,1,5)')

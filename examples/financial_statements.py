@@ -8,7 +8,7 @@ from xlwings import script
 @script
 async def financial_statements(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client(book)
+    client = fd.Client()
 
     income = await client.financials("AAPL", provider="yahoo")
     balance_sheet = await client.financials(

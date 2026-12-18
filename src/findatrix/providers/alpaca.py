@@ -19,9 +19,9 @@ BAR_COLUMNS = {"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"
 _pacer = RequestPacer()
 
 
-async def _get_json(path, timeout, *, host=HOST):
-    key = os.getenv("FD_ALPACA_API_KEY")
-    secret = os.getenv("FD_ALPACA_API_SECRET")
+async def _get_json(path, timeout, *, host=HOST, api_key=None, api_secret=None):
+    key = api_key if api_key is not None else os.getenv("FD_ALPACA_API_KEY")
+    secret = api_secret if api_secret is not None else os.getenv("FD_ALPACA_API_SECRET")
     if not key or not secret:
         raise DataError("Set FD_ALPACA_API_KEY and FD_ALPACA_API_SECRET for Alpaca Basic")
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
@@ -29,7 +29,7 @@ async def _get_json(path, timeout, *, host=HOST):
 
 
 class AlpacaProvider:
-    def __init__(self, timeout=30, *, requests_per_minute=None, realtime_sip=None):
+    def __init__(self, timeout=30, *, api_key=None, api_secret=None, requests_per_minute=None, realtime_sip=None):
         if requests_per_minute is not None and (
             type(requests_per_minute) is not int or requests_per_minute <= 0
         ):
@@ -37,6 +37,8 @@ class AlpacaProvider:
         if realtime_sip is not None and type(realtime_sip) is not bool:
             raise ValueError("alpaca_realtime_sip must be True or False")
         self.timeout = timeout
+        self.api_key = api_key
+        self.api_secret = api_secret
         self.requests_per_minute = requests_per_minute
         self.realtime_sip = realtime_sip
 
@@ -63,7 +65,7 @@ class AlpacaProvider:
                     raise ValueError("FD_ALPACA_REQUESTS_PER_MINUTE must be a positive integer")
         if limit is not None:
             await _pacer.wait(60 / limit)
-        return await _get_json(path, self.timeout, **options)
+        return await _get_json(path, self.timeout, api_key=self.api_key, api_secret=self.api_secret, **options)
 
     async def field_names(self, symbol):
         return list(await self.fields(symbol))

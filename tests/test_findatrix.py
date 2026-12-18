@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
 
-from findatrix import Client, DataError, FIELDS, SyncClient
+from findatrix import ExcelProvider, Client, DataError, FIELDS, SyncClient
 from findatrix.providers.base import empty_prices
 from findatrix.providers.yahoo import chart_url, parse_chart
 from findatrix.workbook import evaluate
@@ -29,25 +29,23 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.book = MagicMock()
         self.book.flush = AsyncMock()
         self.sheet = self.book.sheets.add.return_value
-        self.client = Client(self.book, provider="excel", chunk_days=2)
-        self.client.providers["yahoo"].use_webservice(True)
+        self.client = Client(provider="excel", chunk_days=2, providers={"excel": ExcelProvider(self.book)})
 
     async def test_yahoo_chunks_and_timezone(self):
         raw = chart(["2024-01-01 15:30", "2024-01-02 15:30", "2024-01-03 15:30"],
                     "Asia/Tokyo")
         with (
-            patch("findatrix.providers.yahoo_transport.office_platform", return_value="PC"),
-            patch("findatrix.providers.yahoo_transport.evaluate", new_callable=AsyncMock,
+            patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
                   return_value=raw) as fetch,
         ):
             frame = await self.client.history("AAPL", provider="yahoo",
                                               start="2024-01-02", end="2024-01-05")
         self.assertEqual(fetch.await_count, 2)
-        self.assertIn('=WEBSERVICE("https://query1.finance.yahoo.com/', fetch.await_args.args[2])
+        self.assertEqual(fetch.await_args.args[0], "query1.finance.yahoo.com")
         self.assertEqual(list(frame.index.day), [2, 3, 4])
         self.assertEqual(list(frame["Adj Close"]), [19] * 3)
         self.assertEqual(list(frame["Close"]), [20, 21, 22])
-        self.sheet.delete.assert_called_once()
+        self.book.sheets.add.assert_not_called()
 
     def test_yahoo_url(self):
         parts = urlsplit(chart_url("^GSPC", date(2024, 1, 2), date(2024, 1, 5)))
@@ -61,16 +59,15 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                             date(2024, 1, 1), date(2024, 1, 3))
         self.assertTrue(frame["Adj Close"].isna().all())
 
-    async def test_bad_json_cleans_sheet(self):
+    async def test_bad_json_does_not_touch_workbook(self):
         with (
-            patch("findatrix.providers.yahoo_transport.office_platform", return_value="PC"),
-            patch("findatrix.providers.yahoo_transport.evaluate", new_callable=AsyncMock,
+            patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
                   return_value="<html>"),
             self.assertRaisesRegex(DataError, "yahoo / AAPL"),
         ):
             await self.client.history("AAPL", provider="yahoo",
                                       start="2024-01-01", end="2024-01-02")
-        self.sheet.delete.assert_called_once()
+        self.book.sheets.add.assert_not_called()
 
     async def test_excel_both_date_systems(self):
         for epoch in (25569, 24107):
@@ -254,7 +251,7 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
     async def test_price_reuses_symbol_order_and_provider_override(self):
         yahoo = MagicMock()
         yahoo.price = AsyncMock(side_effect=[23.75, 42])
-        client = Client(object(), providers={"yahoo": yahoo})
+        client = Client(providers={"yahoo": yahoo})
         frame = await client.price(" MSFT, AAPL MSFT ", provider="yahoo")
         expected = pd.DataFrame({"Price": [23.75, 42.0]},
                                 index=pd.Index(["MSFT", "AAPL"], name="Symbol"))
@@ -264,15 +261,15 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
     async def test_price_single_unique_symbol_returns_one_row(self):
         yahoo = MagicMock()
         yahoo.price = AsyncMock(return_value=42)
-        client = Client(object(), provider="yahoo", providers={"yahoo": yahoo})
+        client = Client(provider="yahoo", providers={"yahoo": yahoo})
         frame = await client.price([" AAPL ", "AAPL"])
         expected = pd.DataFrame({"Price": [42.0]}, index=pd.Index(["AAPL"], name="Symbol"))
         pd.testing.assert_frame_equal(frame, expected)
         yahoo.price.assert_awaited_once_with("AAPL")
 
     def test_yahoo_proxy_assignment_and_reset(self):
-        client = Client(object(), yahoo_proxy=None)
-        other = Client(object())
+        client = Client(yahoo_proxy=None)
+        other = Client()
         default = other.yahoo_proxy
         self.assertIsNone(client.yahoo_proxy)
         client.yahoo_proxy = "https://example.com/prefix"
@@ -298,12 +295,10 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
     async def test_common_price_api(self):
         book = MagicMock()
         book.flush = AsyncMock()
-        client = Client(book, provider="excel", stock_cells={"AAPL": ("Don's Stocks", "B2")})
-        client.providers["yahoo"].use_webservice(True)
+        client = Client(provider="excel", providers={"excel": ExcelProvider(book, stock_cells={"AAPL": ("Don's Stocks", "B2")})})
         raw = '{"chart":{"result":[{"meta":{"regularMarketPrice":23.75}}],"error":null}}'
         with (
-            patch("findatrix.providers.yahoo_transport.office_platform", return_value="PC"),
-            patch("findatrix.providers.yahoo_transport.evaluate", new_callable=AsyncMock, return_value=raw),
+            patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock, return_value=raw),
         ):
             quote = await client.price("AAPL", provider="yahoo")
             self.assertEqual(quote.at["AAPL", "Price"], 23.75)

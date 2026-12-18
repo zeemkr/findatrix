@@ -8,7 +8,8 @@ from xlwings import script
 @script
 async def latest_prices(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client(book, provider="excel")
+    client = fd.Client(provider="excel")
+    client.providers["excel"].book = book
 
     apple_price = await client.price("AAPL")
     watchlist = await client.price(["AAPL", "MSFT"])

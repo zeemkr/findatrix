@@ -8,7 +8,8 @@ from xlwings import script
 @script
 async def historical_prices(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client(book, provider="excel")
+    client = fd.Client(provider="excel")
+    client.providers["excel"].book = book
     dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
     apple_history = await client.history("AAPL", **dates)

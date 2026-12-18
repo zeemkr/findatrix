@@ -8,10 +8,8 @@ from xlwings import script
 @script
 async def linked_prices(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client(
-        book,
-        stock_cells={"AAPL": ("Quotes", "A1"), "MSFT": ("Quotes", "A2")},
-    )
+    excel = fd.ExcelProvider(book, stock_cells={"AAPL": ("Quotes", "A1"), "MSFT": ("Quotes", "A2")})
+    client = fd.Client(provider="excel", providers={"excel": excel})
 
     apple_price = await client.price("AAPL")
     watchlist = await client.price("AAPL, MSFT")

@@ -81,12 +81,12 @@ def _proxy():
     return url.netloc, url.path.rstrip("/") + "/"
 
 
-async def _download(key, timeout, ttl, user_agent):
+async def _download(key, timeout, ttl, user_agent, cors_dev_key=None):
     host, path, text = key
     fetch = get_text if text else get_json
     await _pacer.wait(0.2)
     if user_agent is None:
-        headers = cors_dev_headers(host)
+        headers = cors_dev_headers(host, cors_dev_key)
         options = {"headers": headers} if headers else {}
         payload = await fetch(host, path, timeout, provider="SEC EDGAR proxy", **options)
     else:
@@ -100,7 +100,7 @@ async def _download(key, timeout, ttl, user_agent):
     return payload
 
 
-async def _cached_json(key, timeout, ttl, user_agent):
+async def _cached_json(key, timeout, ttl, user_agent, cors_dev_key=None):
     with _cache_lock:
         cached = _cache.get(key)
         if cached is not None and cached[0] > monotonic():
@@ -109,7 +109,7 @@ async def _cached_json(key, timeout, ttl, user_agent):
     pending_key = (asyncio.get_running_loop(), key)
     task = _pending.get(pending_key)
     if task is None:
-        task = asyncio.create_task(_download(key, timeout, ttl, user_agent))
+        task = asyncio.create_task(_download(key, timeout, ttl, user_agent, cors_dev_key))
         _pending[pending_key] = task
 
         def finished(done):
@@ -152,15 +152,17 @@ def _period_values(facts, tags, unit, start, end, frequency, *, snapshot=False):
 
 
 class SecEdgarProvider:
-    def __init__(self, timeout=30, *, use_proxy=None, book=None):
+    def __init__(self, timeout=30, *, use_proxy=None, user_agent=None, cors_dev_key=None):
         self.timeout = timeout
-        self.use_proxy = (book is not None or sys.platform == "emscripten") if use_proxy is None else use_proxy
+        self.user_agent = user_agent
+        self.cors_dev_key = cors_dev_key
+        self.use_proxy = (sys.platform == "emscripten") if use_proxy is None else use_proxy
 
     async def _fetch(self, url, ttl, *, text=False):
         if self.use_proxy:
             host, prefix = _proxy()
-            return await _cached_json((host, prefix + url, text), self.timeout, ttl, None)
-        user_agent = getenv("FD_EDGAR_USER_AGENT", "").strip()
+            return await _cached_json((host, prefix + url, text), self.timeout, ttl, None, self.cors_dev_key)
+        user_agent = (getenv("FD_EDGAR_USER_AGENT", "") if self.user_agent is None else self.user_agent).strip()
         if not user_agent:
             raise DataError("Set FD_EDGAR_USER_AGENT to your name or organization and contact email")
         target = urlsplit(url)

@@ -2,14 +2,14 @@ import sys
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from findatrix import Client, DataError
+from findatrix import ExcelProvider, Client, DataError
 
 
 class StockFieldsTests(IsolatedAsyncioTestCase):
     def setUp(self):
         self.book = MagicMock()
         self.book.flush = AsyncMock()
-        self.client = Client(self.book, provider="excel", stock_cells={"BA": ("Don's Quotes", "B1")})
+        self.client = Client(provider="excel", providers={"excel": ExcelProvider(self.book, stock_cells={"BA": ("Don's Quotes", "B1")})})
 
     async def test_discover_metadata_without_sheet_write(self):
         ctx = MagicMock()

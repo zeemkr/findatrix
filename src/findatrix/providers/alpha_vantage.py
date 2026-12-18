@@ -28,7 +28,7 @@ _wait_for_request_slot = RequestPacer().wait
 
 
 class AlphaVantageProvider:
-    def __init__(self, timeout=30, *, requests_per_minute=None, premium_data=None):
+    def __init__(self, timeout=30, *, api_key=None, requests_per_minute=None, premium_data=None):
         if requests_per_minute is not None and (
             type(requests_per_minute) is not int or requests_per_minute <= 0
         ):
@@ -36,6 +36,7 @@ class AlphaVantageProvider:
         if premium_data is not None and type(premium_data) is not bool:
             raise ValueError("alpha_vantage_premium_data must be True or False")
         self.timeout = timeout
+        self.api_key = api_key
         self.requests_per_minute = requests_per_minute
         self.premium_data = premium_data
 
@@ -64,7 +65,7 @@ class AlphaVantageProvider:
         raise ValueError("FD_ALPHA_VANTAGE_PREMIUM_DATA must be true or false")
 
     async def _query(self, endpoint, symbol, *, minimum_interval=0.0, **options):
-        key = os.getenv("FD_ALPHA_VANTAGE_API_KEY")
+        key = self.api_key if self.api_key is not None else os.getenv("FD_ALPHA_VANTAGE_API_KEY")
         if not key:
             raise DataError("Set FD_ALPHA_VANTAGE_API_KEY to use Alpha Vantage")
         params = urlencode({"function": endpoint, "symbol": symbol.strip().upper(),

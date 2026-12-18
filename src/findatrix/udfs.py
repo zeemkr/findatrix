@@ -21,8 +21,6 @@ from .providers.base import DataError
 from .providers.fred import FredFrequency
 from .providers.sec_edgar import SecEdgarProvider
 from .providers.sec_filings import FILING_COLUMNS
-from .providers.yahoo import YahooProvider
-from .providers.yahoo_transport import default_yahoo_proxy
 
 if TYPE_CHECKING:
     from xlwings.pro.caller import Caller
@@ -61,13 +59,9 @@ FinancialFrequency = Annotated[
 
 
 def _market_client(provider):
-    if provider in ("alpaca", "alpha_vantage"):
-        return Client(provider=provider)
-    if provider != "yahoo":
+    if provider not in ("alpaca", "alpha_vantage", "yahoo"):
         raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
-    proxy = default_yahoo_proxy()
-    source = YahooProvider(None, timeout=30, chunk_days=60, proxy=proxy, worksheet=True)
-    return Client(provider=provider, providers={provider: source})
+    return Client(provider=provider)
 
 
 def _sec_client():
@@ -105,15 +99,15 @@ def _worksheet_date(value):
     return origin + timedelta(days=int(value))
 
 
-def _desktop_text_options(function):
-    """Register enum arguments as text in desktop Excel."""
+def _windows_dropdowns(function):
+    """Keep dropdown metadata only when Office identifies Windows desktop Excel."""
     try:
         Office = import_module("js").Office
-        use_text_options = str(Office.context.platform).casefold() in ("pc", "mac")
+        is_windows = str(Office.context.platform).casefold() == "pc"
     except (ImportError, AttributeError):
-        use_text_options = False
+        is_windows = False
 
-    if use_text_options:
+    if not is_windows:
         for name, annotation in function.__annotations__.items():
             if get_origin(annotation) is Annotated:
                 annotation = get_args(annotation)[0]
@@ -124,7 +118,7 @@ def _desktop_text_options(function):
 
 @func(namespace="fd", name="PRICE")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_desktop_text_options
+@_windows_dropdowns
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
     """Fetch market prices and spill Symbol, Time, and Price."""
     client = _market_client(provider)
@@ -138,7 +132,7 @@ async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] =
 
 @func(namespace="fd", name="SNAPSHOT")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_desktop_text_options
+@_windows_dropdowns
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
     """Spill a market watchlist. Format Daily Change as a percentage in Excel."""
     data = await _market_client(provider).snapshot(_worksheet_symbols(symbols))
@@ -148,7 +142,7 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 
 @func(namespace="fd", name="INFO")
 @arg("symbol", ndim=2, doc="One market symbol or an SEC CIK for SEC EDGAR.")
-@_desktop_text_options
+@_windows_dropdowns
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = DEFAULT_MARKET_PROVIDER):
     """Fetch asset or quote information and spill Field and Value."""
     client = _sec_client() if provider == "edgar" else _market_client(provider)
@@ -160,7 +154,7 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 
 @func(namespace="fd", name="HISTORY")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_desktop_text_options
+@_windows_dropdowns
 async def history(symbols, start, end, interval: HistoryInterval = "d",
                   provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
     """Fetch price history with an exclusive end date."""
@@ -175,7 +169,7 @@ async def history(symbols, start, end, interval: HistoryInterval = "d",
 @func(namespace="fd", name="FRED")
 @arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
 @arg("frequency", doc="Native frequency or a FRED aggregation code.")
-@_desktop_text_options
+@_windows_dropdowns
 async def fred(series_ids, start=None, end=None,
                frequency: FredFrequency = "native"):
     """Download FRED observations without an API key."""
@@ -242,7 +236,7 @@ async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
 
 @func(namespace="fd", name="FINANCIALS")
 @arg("symbol", ndim=2, doc="One equity symbol.")
-@_desktop_text_options
+@_windows_dropdowns
 async def financials(symbol, statement: FinancialStatement = "income",
                      frequency: FinancialFrequency = "annual", start=None, end=None,
                      provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_SEC_PROVIDER,
@@ -343,7 +337,7 @@ async def clear_removed_filing_links(book: xw.BookAsync, event: xw.Event):
 @arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
 @arg("type", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
-@_desktop_text_options
+@_windows_dropdowns
 async def filings(symbol, type: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
     """List SEC filings and official document URLs, newest first."""
@@ -372,7 +366,7 @@ async def filings(symbol, type: FilingType = "all", start=None, end=None,
 @arg("column", doc='Choose "Close" or "Adj Close" from the history spill.')
 @arg("display_name", doc="Header for the output column, such as Return close.")
 @arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
-@_desktop_text_options
+@_windows_dropdowns
 async def returns(
     fd,
     column: Annotated[Literal["Close", "Adj Close"], {"tooltips": {

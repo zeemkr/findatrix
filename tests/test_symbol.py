@@ -2,8 +2,7 @@ import sys
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from findatrix import Client, DataError, Symbol
-from findatrix.providers.excel import ExcelProvider
+from findatrix import ExcelProvider, Client, DataError, Symbol
 
 
 class SymbolTests(IsolatedAsyncioTestCase):
@@ -18,7 +17,7 @@ class SymbolTests(IsolatedAsyncioTestCase):
                 ctx.sync = AsyncMock()
                 cell = ctx.workbook.worksheets.getItem.return_value.getRange.return_value
                 cell.linkedDataTypeState = [[state]]
-                client = Client(book, provider="excel")
+                client = Client(provider="excel", providers={"excel": ExcelProvider(book)})
                 with patch.dict(sys.modules, {"xlwings": MagicMock(OfficeJsError=RuntimeError)}), patch(
                     "findatrix.providers.excel.evaluate",
                     AsyncMock(side_effect=["Apple (XNAS:AAPL)", 123]),

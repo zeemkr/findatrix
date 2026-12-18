@@ -10,7 +10,7 @@ from xlwings import script
 async def export_yahoo_fields(book: xw.BookAsync):
     output = book.sheets.active
     symbol = "MSFT"
-    client = fd.Client(book, provider="yahoo")
+    client = fd.Client(provider="yahoo")
 
     names = await client.field_names(symbol)
     fields = await client.fields(symbol)

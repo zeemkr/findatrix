@@ -77,9 +77,9 @@ def _observations(raw, key, start, end):
         raise DataError(f'Unexpected Yahoo response for {key}: {exc}') from exc
 
 
-async def retrieve_financials(book, symbol, timeout, *, statement='income',
+async def retrieve_financials(symbol, timeout, *, statement='income',
                               frequency='annual', start=None, end=None, fields=None,
-                              proxy=DEFAULT_YAHOO_PROXY, worksheet=False, use_webservice=False):
+                              proxy=DEFAULT_YAHOO_PROXY, cors_dev_key=None):
     """Return dates as rows, measures as columns, in original reported units."""
     if statement not in STATEMENTS:
         raise ValueError('statement must be income, balance_sheet or cash_flow')
@@ -96,7 +96,7 @@ async def retrieve_financials(book, symbol, timeout, *, statement='income',
         raise ValueError('Supply unprefixed Yahoo field identifiers')
     selected = list(dict.fromkeys(selected))
     records = []
-    async with yahoo_transport(book, timeout, proxy, worksheet=worksheet, use_webservice=use_webservice) as fetch:
+    async with yahoo_transport(timeout, proxy, cors_dev_key=cors_dev_key) as fetch:
         # One measure per request, with bounded date windows to limit cell size.
         for field in selected:
             key = frequency + field

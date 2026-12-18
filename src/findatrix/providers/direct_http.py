@@ -1,4 +1,4 @@
-"""Direct HTTPS requests from desktop Python and xlwings Lite."""
+"""Direct HTTPS requests from desktop Python and xlwings Studio."""
 
 import asyncio
 from http.client import HTTPSConnection

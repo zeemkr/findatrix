@@ -8,7 +8,8 @@ from xlwings import script
 @script
 async def history_collect_errors(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client(book, provider="excel")
+    client = fd.Client(provider="excel")
+    client.providers["excel"].book = book
     dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
     history, errors = await client.history("AAPL, MSFT", **dates, on_error="collect")

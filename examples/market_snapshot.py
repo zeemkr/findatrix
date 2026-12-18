@@ -1,6 +1,6 @@
 """Insert a market snapshot for a horizontal watchlist on a blank sheet.
 
-The default provider is Yahoo, which uses the keyless proxy in xlwings Lite.
+The default provider is Yahoo, which uses the keyless proxy in xlwings Studio.
 """
 
 import findatrix as fd
@@ -15,7 +15,7 @@ async def market_snapshot(book: xw.BookAsync, provider: str = "yahoo"):
 
     sheet = book.sheets.active
     symbols = ["AAPL", "MSFT", "NVDA"]
-    client = fd.Client(book, provider=provider)
+    client = fd.Client(provider=provider)
     snapshot = await client.snapshot(symbols)
     sheet["A1:C1"].value = [symbols]
     sheet["A3"].options(index=False).value = snapshot

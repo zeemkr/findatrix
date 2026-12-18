@@ -133,33 +133,33 @@ def aggregate(frame, interval):
 
 
 class Client:
-    def __init__(self, book=None, *, provider=None, providers=None,
-                 timeout=30, chunk_days=60, stock_cells=None, price_field="Price",
+    def __init__(self, *, provider=None, providers=None,
+                 timeout=30, chunk_days=60, alpaca_api_key=None, alpaca_api_secret=None,
+                 alpha_vantage_api_key=None, edgar_user_agent=None, cors_dev_key=None,
                  yahoo_proxy=CONFIGURED_YAHOO_PROXY, alpha_vantage_requests_per_minute=None,
                  alpha_vantage_premium_data=None, alpaca_requests_per_minute=None,
                  alpaca_realtime_sip=None):
-        """Configure a workbook and/or a mapping of named provider instances."""
+        """Configure providers. Explicit credentials override environment variables."""
         if not isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be positive and finite")
         if type(chunk_days) is not int or not 1 <= chunk_days <= 180:
             raise ValueError("chunk_days must be an integer from 1 through 180")
-        self.providers = {}
-        if book is not None:
-            self.providers["excel"] = ExcelProvider(book, timeout, stock_cells, price_field)
+        self.providers = {"excel": ExcelProvider(timeout=timeout)}
         if yahoo_proxy is CONFIGURED_YAHOO_PROXY:
             yahoo_proxy = default_yahoo_proxy()
         self.providers.update(
-            yahoo=YahooProvider(book, timeout, chunk_days, proxy=yahoo_proxy),
+            yahoo=YahooProvider(timeout, chunk_days, proxy=yahoo_proxy, cors_dev_key=cors_dev_key),
             alpaca=AlpacaProvider(
-                timeout, requests_per_minute=alpaca_requests_per_minute,
+                timeout, api_key=alpaca_api_key, api_secret=alpaca_api_secret,
+                requests_per_minute=alpaca_requests_per_minute,
                 realtime_sip=alpaca_realtime_sip,
             ),
             alpha_vantage=AlphaVantageProvider(
-                timeout, requests_per_minute=alpha_vantage_requests_per_minute,
+                timeout, api_key=alpha_vantage_api_key, requests_per_minute=alpha_vantage_requests_per_minute,
                 premium_data=alpha_vantage_premium_data,
             ),
-            edgar=SecEdgarProvider(timeout, book=book),
-            fred=FredProvider(timeout, book=book),
+            edgar=SecEdgarProvider(timeout, user_agent=edgar_user_agent, cors_dev_key=cors_dev_key),
+            fred=FredProvider(timeout, cors_dev_key=cors_dev_key),
         )
         self.providers.update(providers or {})
         self.provider = provider

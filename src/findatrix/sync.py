@@ -19,7 +19,7 @@ class SyncClient:
     """Read financial data from desktop Python without awaiting each call."""
 
     def __init__(self, *, provider=None, **options):
-        """Accept the same provider configuration as a workbook-free Client."""
+        """Accept the same provider configuration as Client."""
         self._client = Client(provider=provider, **options)
 
     def price(self, symbol, *, provider=None):

@@ -6,7 +6,7 @@ SEC EDGAR is the default for `FD.FINANCIALS`. Select income, balance sheet, or c
 
 ## Alpha Vantage
 
-Use `Client(provider="alpha_vantage")` or pass `provider="alpha_vantage"` on a workbook client. Set `FD_ALPHA_VANTAGE_API_KEY` with a free key. Income statements, balance sheets, and cash flow statements support `"annual"` and `"quarterly"`. The date window is inclusive at the start and exclusive at the end. Each call fetches one symbol and statement.
+Use `Client(provider="alpha_vantage")` or pass `provider="alpha_vantage"` to `financials()`. Pass a free key as `alpha_vantage_api_key` to either client or set `FD_ALPHA_VANTAGE_API_KEY`. Income statements, balance sheets, and cash flow statements support `"annual"` and `"quarterly"`. The date window is inclusive at the start and exclusive at the end. Each call fetches one symbol and statement.
 
 The result uses Alpha Vantage field names, such as `totalRevenue` and `netIncome`. Pass those names in `fields` to select columns. Values use the source's reported units. See the [Excel setup](api.md#alpha-vantage-setup) for worksheet formulas.
 

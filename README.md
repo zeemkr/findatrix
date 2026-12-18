@@ -1,37 +1,69 @@
 # findatrix
 
 **Findatrix** brings prices, market history, and financial statements into Excel
-through [xlwings Lite](https://lite.xlwings.org/). Worksheet formulas support
+through [xlwings Studio](https://studio.xlwings.org/). Worksheet formulas support
 [Alpaca](https://alpaca.markets/), [Alpha Vantage](https://www.alphavantage.co/),
 [SEC EDGAR](https://www.sec.gov/search-filings), [FRED](https://fred.stlouisfed.org/),
 and [Yahoo Finance](https://finance.yahoo.com/) (testing purpose). The library also supports Microsoft
-365's linked financial data through its workbook client.
+365's linked financial data through the Excel provider.
+
+> **Development status**
+> Findatrix is in early development. The public API may change between
+> releases before 1.0.0.
+
+## Upgrading to 0.1.2
+
+**Breaking change.** Replace `Client(book, provider="excel")` with the following
+in workbook scripts. Set `stock_cells` and `price_field` on the Excel provider
+if you use linked cells or a localized price label.
+
+```python
+from findatrix import Client
+
+client = Client(provider="excel")
+client.providers["excel"].book = book
+```
+
+Other providers work with `Client()`. Remove any Yahoo `use_webservice()`
+calls. Yahoo Finance, SEC EDGAR and FRED use direct HTTPS in desktop Python
+and a CORS proxy in Pyodide, including xlwings Studio.
+
+Existing worksheet formulas keep their arguments. Only Windows desktop Excel
+shows argument dropdowns. On Mac and Excel for the web, enter option values
+as quoted text. See the [changelog](CHANGELOG.md) for the full list of changes.
 
 ## Install
 
-For desktop Python, install Findatrix 0.1.0 from PyPI:
+For desktop Python, install the latest available release from PyPI:
 
 ```powershell
-python -m pip install findatrix==0.1.0
+python -m pip install --upgrade findatrix
 ```
 
-In xlwings Lite, add this line to the workbook's `requirements.txt`:
+In xlwings Studio, add this line to the workbook's `requirements.txt`:
 
 ```text
 findatrix
 ```
 
-Save the file and restart xlwings Lite to install the package and register the
-`FD.*` worksheet functions. [Findatrix 0.1.0 on PyPI](https://pypi.org/project/findatrix/0.1.0/)
+Save the file and restart xlwings Studio to install the package and register the
+`FD.*` worksheet functions. [Findatrix on PyPI](https://pypi.org/project/findatrix/)
 
 
-Use the async `Client` in xlwings Lite, Pyodide, or an existing event loop.
-`Client(book, provider="excel")` uses Excel, which requires a qualifying Microsoft 365
+## Python and xlwings Studio
+
+Use the async `Client` in xlwings Studio, Pyodide, or an existing event loop.
+For Excel data, create `client = Client(provider="excel")` and assign
+`client.providers["excel"].book = book`. This requires a qualifying Microsoft 365
 subscription with access to Excel's financial data features.
 
-In an xlwings Lite workbook script, use `await` to retrieve data and write
+`Client` and `SyncClient` use explicit credentials first, then environment
+variables, then provider defaults where available. See the
+[credential options and Pyodide setup](docs/api.md#credentials-and-pyodide).
+
+In an xlwings Studio workbook script, use `await` to retrieve data and write
 the results to the active worksheet. Run this example on a blank sheet with
-your Alpaca credentials configured in xlwings Lite.
+your Alpaca credentials configured in xlwings Studio.
 
 ```python
 import xlwings as xw
@@ -41,7 +73,7 @@ from xlwings import script
 
 @script
 async def load_market_data(book: xw.BookAsync):
-    client = Client(book)
+    client = Client()
     sheet = book.sheets.active
 
     prices = await client.price(["AAPL", "MSFT"], provider="alpaca")
@@ -71,7 +103,7 @@ print(yahoo.price("AAPL"))
 
 ### Excel worksheet functions (UDFs)
 
-After installing Findatrix in xlwings Lite, enter these formulas directly in
+After installing Findatrix in xlwings Studio, enter these formulas directly in
 Excel. Put each formula in a separate area so its results have room to spill.
 The Yahoo Finance and FRED examples require no API key.
 
@@ -147,9 +179,9 @@ The Yahoo Finance and FRED examples require no API key.
 ### Proxy Access in Excel
 
 **Privacy and service availability warning:**
-Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Lite (`Client` and Excel User Defined Functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
+Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Studio (`Client` and Excel User Defined Functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
 
-Set `FD_CORS_PROXY` as a Local environment variable in xlwings Lite to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default. For Yahoo in Windows Excel, call `client.providers["yahoo"].use_webservice(True)` to opt into Excel's `WEBSERVICE()`.
+Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default.
 
 `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to [Alpaca Basic](docs/api.md#alpaca-basic-setup), which connects directly using credentials from a free paper account.
 
@@ -158,7 +190,7 @@ Set `FD_CORS_PROXY` as a Local environment variable in xlwings Lite to choose a 
 
 `FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or Adj Close column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](docs/api.md#fdplot).
 
-For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Lite. See [CORS.dev Connection setup](docs/api.md#corsdev-connection-setup).
+For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Studio. See [CORS.dev Connection setup](docs/api.md#corsdev-connection-setup).
 
 ### Documentation
 
@@ -170,7 +202,7 @@ For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Li
 
 [Paid plans and API key setup](docs/paid-provider-setup.md)
 
-[xlwings Lite package installation](https://lite.xlwings.org/dependencies) · [xlwings Lite async API](https://lite.xlwings.org/async-api)
+[xlwings Studio package installation](https://studio.xlwings.org/dependencies) · [xlwings Studio async API](https://studio.xlwings.org/async-api)
 
 ## Feedback and Support
 

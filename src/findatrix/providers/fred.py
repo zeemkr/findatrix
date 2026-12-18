@@ -107,16 +107,16 @@ class _MetadataTable(HTMLParser):
 
 
 class FredProvider:
-    def __init__(self, timeout=30, *, book=None):
+    def __init__(self, timeout=30, *, cors_dev_key=None):
         self.timeout = timeout
-        self.book = book
+        self.cors_dev_key = cors_dev_key
 
     async def _get(self, path, content_type):
         host = HOST
         headers = {"Accept": content_type}
-        if self.book is not None or sys.platform == "emscripten":
+        if sys.platform == "emscripten":
             host, path = _proxy_target(path)
-            headers.update(cors_dev_headers(host))
+            headers.update(cors_dev_headers(host, self.cors_dev_key))
         else:
             headers.update({"User-Agent": "Findatrix (FRED client)", "Connection": "close"})
         return await get_text(host, path, self.timeout, provider="FRED", headers=headers)

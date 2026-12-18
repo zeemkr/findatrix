@@ -8,7 +8,8 @@ from xlwings import script
 @script
 async def write_history(book: xw.BookAsync):
     sheet = book.sheets.active
-    client = fd.Client(book, provider="excel")
+    client = fd.Client(provider="excel")
+    client.providers["excel"].book = book
     dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
     excel_history = await client.history("AAPL, MSFT", **dates)

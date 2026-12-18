@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "findatrix"
-version = "0.1.1"
-description = "Financial and economic data from Alpaca, Alpha Vantage, SEC EDGAR, FRED, Excel, and Yahoo Finance for xlwings Lite and Python"
+version = "0.1.2"
+description = "Financial and economic data for Python, Pyodide, and Excel through xlwings Studio"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

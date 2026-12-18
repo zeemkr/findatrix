@@ -1,29 +1,48 @@
 # API and provider guide
 
-Use one client per workbook inside an async xlwings Lite script or notebook. With no provider specified, market methods use Alpaca, financials and filings use SEC EDGAR, and FRED methods use FRED. For methods that accept `provider`, choose a provider when constructing the client or override it on an individual call. Use `Client(book, provider="excel")` for linked Stocks data.
+Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca, financials and filings use SEC EDGAR, and FRED methods use FRED. For methods that accept `provider`, choose a provider when constructing the client or override it on an individual call. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
 
 In regular desktop Python, create `SyncClient()` or `SyncClient(provider="...")` and call its methods directly. With `Client`, await the same retrieval methods. The available methods
 depend on the provider. The synchronous client uses the same credentials,
 paid settings, and return formats as the async client. In Pyodide and other
 contexts with an active event loop, use the async `Client`. In desktop Python,
-`SyncClient(provider="yahoo")` and workbook-free `Client(provider="yahoo")`
+`SyncClient(provider="yahoo")` and `Client(provider="yahoo")`
 connect directly over HTTPS without an API key.
 
-The linked example scripts are standalone xlwings Lite scripts. Open one in the add-in and run its decorated function on a blank worksheet. To test the project source, mount the project's `src` folder at `/findatrix_src` and run the corresponding `*_local.py` file in the same add-in. The local copies load Findatrix from that mount and need `pandas` and `tzdata` in the workbook requirements.
+The linked example scripts are standalone xlwings Studio scripts. Open one in the add-in and run its decorated function on a blank worksheet. To test the project source, mount the project's `src` folder at `/findatrix_src` and run the corresponding `*_local.py` file in the same add-in. The local copies load Findatrix from that mount and need `pandas` and `tzdata` in the workbook requirements.
 
 See [Paid plans and API key setup](paid-provider-setup.md) for enrollment, credentials, and CORS.dev Connections.
 
-### Windows workbook transport
+### Credentials and Pyodide
 
-Workbook-backed Yahoo, SEC EDGAR, and FRED clients use their configured proxy by default. To opt into Excel's `WEBSERVICE()` for Yahoo in Windows Excel, call `use_webservice(True)` on its Yahoo provider. Pass `False` to switch that provider back to the proxy.
+Findatrix 0.1.2 uses the same `Client()` in Python, Pyodide and xlwings Studio.
+When upgrading, move `book`, `stock_cells` and `price_field` to the Excel provider.
+Remove Yahoo `use_webservice()` calls. Findatrix selects the connection automatically.
+Both `Client` and `SyncClient` resolve each credential independently. An explicit value
+takes precedence over the environment. Omit it or pass `None` to use the environment,
+then the provider default if one exists.
+
+| Constructor option | Environment variable | If missing |
+| --- | --- | --- |
+| `alpaca_api_key` | `FD_ALPACA_API_KEY` | Required for Alpaca |
+| `alpaca_api_secret` | `FD_ALPACA_API_SECRET` | Required for Alpaca |
+| `alpha_vantage_api_key` | `FD_ALPHA_VANTAGE_API_KEY` | Required for Alpha Vantage |
+| `edgar_user_agent` | `FD_EDGAR_USER_AGENT` | Required for direct SEC requests |
+| `cors_dev_key` | `FD_CORS_DEV_KEY` | Free proxy route |
 
 ```python
-client = Client(book, provider="yahoo")
-client.providers["yahoo"].use_webservice(True)
+from findatrix import Client
+
+# Supply values from your application's private settings.
+client = Client(alpaca_api_key=key, alpaca_api_secret=secret)
 prices = await client.price("AAPL")
 ```
 
-SEC EDGAR and FRED use the proxy in Excel regardless of the Yahoo option. Desktop Python clients without a workbook connect directly.
+Keep secrets out of shared notebooks, browser bundles and workbook source.
+Findatrix detects Pyodide using `sys.platform == "emscripten"`. In Pyodide,
+including xlwings Studio, Yahoo, SEC EDGAR and FRED use a CORS proxy.
+In desktop Python they use direct HTTPS. Only `proxy.cors.dev` receives the CORS.dev key.
+Alpaca and Alpha Vantage use direct HTTPS in both environments.
 
 ### Python retrieval methods
 
@@ -63,7 +82,7 @@ figure = sync_client.plot(returns, "Return close")
 
 ### Client workbook helpers
 
-These methods are async and use xlwings Lite workbook ranges.
+These methods are async and use xlwings Studio workbook ranges.
 
 | Method | What it does |
 | --- | --- |
@@ -78,7 +97,7 @@ These methods are async and use xlwings Lite workbook ranges.
 
 `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to `"alpaca"` and also accept `"alpha_vantage"` or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.
 
-Yahoo Finance formulas always use a third-party CORS proxy, including on Windows. **Your queries and the returned data are visible to the proxy server.** The default proxy is `https://proxy.cors.dev/`. Set `FD_CORS_PROXY` as a **Local** environment variable in xlwings Lite to share a proxy between Yahoo and EDGAR. `FD_YAHOO_PROXY` and `FD_EDGAR_PROXY` override it for their respective providers. Missing or blank values fall through to the next setting and then to the built-in default. Restart the add-in after changing variables. Use an HTTPS URL prefix that accepts the Yahoo request URL appended to it. Alpaca and Alpha Vantage connect directly.
+Yahoo Finance formulas always use a third-party CORS proxy, including on Windows. **Your queries and the returned data are visible to the proxy server.** The default proxy is `https://proxy.cors.dev/`. Set `FD_CORS_PROXY` as a **Local** environment variable in xlwings Studio to share a proxy across Yahoo, EDGAR and FRED. `FD_YAHOO_PROXY`, `FD_EDGAR_PROXY` and `FD_FRED_PROXY` override it for their respective providers. Missing or blank values fall through to the next setting and then to the built-in default. Restart the add-in after changing variables. Use an HTTPS URL prefix that accepts the Yahoo request URL appended to it. Alpaca and Alpha Vantage connect directly.
 
 | Formula | Spill columns |
 | --- | --- |
@@ -91,7 +110,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 
 Each formula spills a header row. `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` accept a symbol, a delimited string, or a range read top to bottom, one column at a time, starting on the left. Blank cells are skipped and duplicate symbols are removed in first-seen order. `FD.INFO` and `FD.FINANCIALS` take one symbol and accept a reference to a cell containing it.
 
-In Excel for Windows and Mac, enter option values as quoted text. Findatrix omits custom argument dropdowns in desktop Excel to avoid registration errors.
+Only Windows desktop Excel receives dropdown options and tooltips for supported arguments. On Mac, Excel for the web, and other hosts, enter the same values as quoted text.
 
 ```excel
 =FD.INFO(A1)
@@ -103,7 +122,7 @@ In Excel for Windows and Mac, enter option values as quoted text. Findatrix omit
 =FD.FINANCIALS("AAPL", "balance_sheet", "quarterly")
 ```
 
-`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. Excel lists the supported choices in each formula's `provider` argument. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
+`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. Windows desktop Excel lists the supported choices in each formula's `provider` argument. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
 
 `=FD.SNAPSHOT(A2:A10)` returns one row per ticker and defaults to Alpaca. It also accepts `"alpha_vantage"` and `"yahoo"`. Format **Daily Change** as Percentage in Excel. Its value is `Price / Previous Close - 1`. **Time** shows UTC for timestamped quotes and the trading date for Alpha Vantage. Alpaca looks up the daily close before the quote's trading date. A missing value or quote error appears in **Status** for that ticker, so other rows can still return data. Alpha Vantage starts snapshot requests at least 1.1 seconds apart and honors slower configured limits.
 
@@ -130,15 +149,15 @@ The result spills one column aligned with the history rows. The first row of eac
 =FD.PLOT(HSTACK(A1#,J1#),"Return close")
 ```
 
-For a manually refreshed chart, run **insert_plot** from the xlwings Lite script menu. It defaults to the `Close` column of `A1#` and places the chart at `L2`. To plot a return spill, set `data_range` to `A1#`, `extra_range` to `J1#`, and `column` to your return header, such as `Return close`. [xlwings Lite script plots](https://lite.xlwings.org/plotting#scripts)
-In this example, history begins at A1 and `FD.RETURN` begins at J1. Place the chart formula outside those spills, with room for the picture to cover the cells below and to its right. [xlwings Lite scripts triggered by formulas](https://lite.xlwings.org/custom-functions#running-a-script-after-a-custom-function)
+For a manually refreshed chart, run **insert_plot** from the xlwings Studio script menu. It defaults to the `Close` column of `A1#` and places the chart at `L2`. To plot a return spill, set `data_range` to `A1#`, `extra_range` to `J1#`, and `column` to your return header, such as `Return close`. [xlwings Studio script plots](https://studio.xlwings.org/plotting#scripts)
+In this example, history begins at A1 and `FD.RETURN` begins at J1. Place the chart formula outside those spills, with room for the picture to cover the cells below and to its right. [xlwings Studio scripts triggered by formulas](https://studio.xlwings.org/custom-functions#running-a-script-after-a-custom-function)
 
 
 #### CORS.dev Connection setup
 
-Yahoo, SEC EDGAR, and FRED use the free CORS.dev route by default when routed through `https://proxy.cors.dev/`. To use a managed Connection, open **Environment Variables** in xlwings Lite, set `FD_CORS_DEV_KEY` with **Local** scope, and restart the add-in. Findatrix sends this value as `X-Cors-Key` only to `https://proxy.cors.dev` on the standard HTTPS port.
+Yahoo, SEC EDGAR, and FRED use the free CORS.dev route by default when routed through `https://proxy.cors.dev/`. To use a managed Connection, open **Environment Variables** in xlwings Studio, set `FD_CORS_DEV_KEY` with **Local** scope, and restart the add-in. Findatrix sends this value as `X-Cors-Key` only to `https://proxy.cors.dev` on the standard HTTPS port.
 
-In the CORS.dev dashboard, allow the exact origin of your xlwings Lite add-in and the upstream hosts you use. Yahoo uses `query1.finance.yahoo.com` and `query2.finance.yahoo.com`, SEC EDGAR uses `www.sec.gov` and `data.sec.gov`, and FRED uses `fred.stlouisfed.org`. Leave the key blank for free access. [CORS.dev Connection documentation](https://cors.dev/docs)
+In the CORS.dev dashboard, allow the exact origin of your xlwings Studio add-in and the upstream hosts you use. Yahoo uses `query1.finance.yahoo.com` and `query2.finance.yahoo.com`, SEC EDGAR uses `www.sec.gov` and `data.sec.gov`, and FRED uses `fred.stlouisfed.org`. Leave the key blank for free access. [CORS.dev Connection documentation](https://cors.dev/docs)
 
 #### FD.FRED
 
@@ -156,7 +175,7 @@ If the multi-series FRED formula starts in A1, use `=FD.PLOT(A1#)` to plot both 
 
 The frequency dropdown defaults to `native`. The dropdown inserts the short code, and its tooltip shows the full name. Weekly and biweekly weekday options are ordered Monday through Sunday where available. Existing formulas can still pass the short code, such as `"a"` for annual. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
 
-Desktop Python connects directly. In xlwings Lite, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
+Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 
 ```python
 data = await Client(provider="fred").fred("UNRATE")
@@ -175,11 +194,11 @@ Use `=FD.FRED_INFO("UNRATE")` for a Field / Value table with the title, source, 
 
 [FRED metadata workbook script](../examples/fred_series_info.py)
 
-The public [FRED Table Data page](https://fred.stlouisfed.org/data/UNRATE) requires no API key. Desktop Python connects directly. xlwings Lite uses `FD_FRED_PROXY`, then `FD_CORS_PROXY`, then the built-in CORS proxy.
+The public [FRED Table Data page](https://fred.stlouisfed.org/data/UNRATE) requires no API key. Desktop Python connects directly. xlwings Studio uses `FD_FRED_PROXY`, then `FD_CORS_PROXY`, then the built-in CORS proxy.
 
 #### Alpaca Basic setup
 
-Create a free Alpaca paper account and generate its API key and secret. In xlwings Lite, open **Environment Variables**, set `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET` with **Local** scope, then restart the add-in. Keep the credentials out of cells and workbook source. Local variables are accessible to other xlwings Lite workbooks, so use them with trusted workbooks. [xlwings Lite environment variables](https://lite.xlwings.org/environment-variables)
+Create a free Alpaca paper account and generate its API key and secret. In xlwings Studio, open **Environment Variables**, set `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET` with **Local** scope, then restart the add-in. Keep the credentials out of cells and workbook source. Local variables are accessible to other xlwings Studio workbooks, so use them with trusted workbooks. [xlwings Studio environment variables](https://studio.xlwings.org/environment-variables)
 
 ```excel
 =FD.PRICE("AAPL", "alpaca")
@@ -195,7 +214,7 @@ From Python, use `Client(provider="alpaca")` with the same environment variables
 
 #### Alpaca paid settings
 
-Use credentials with real-time SIP entitlement. In xlwings Lite, set either of these optional **Local** environment variables, then restart the add-in. The formulas use the same arguments.
+Use credentials with real-time SIP entitlement. In xlwings Studio, set either of these optional **Local** environment variables, then restart the add-in. The formulas use the same arguments.
 
 | Variable | Value |
 |---|---|
@@ -219,7 +238,7 @@ Use your plan's request limit or a lower budget in place of `10_000`.
 
 #### Alpha Vantage setup
 
-Get a [free API key](https://www.alphavantage.co/support/api-key/), set `FD_ALPHA_VANTAGE_API_KEY` as a **Local** environment variable in xlwings Lite, and restart the add-in. Keep the key out of cells and workbook source. The formula connects directly to Alpha Vantage.
+Get a [free API key](https://www.alphavantage.co/support/api-key/), set `FD_ALPHA_VANTAGE_API_KEY` as a **Local** environment variable in xlwings Studio, and restart the add-in. Keep the key out of cells and workbook source. The formula connects directly to Alpha Vantage.
 
 ```excel
 =FD.PRICE("IBM", "alpha_vantage")
@@ -235,7 +254,7 @@ Findatrix spaces Alpha Vantage requests at least 1.1 seconds apart in each Pytho
 
 #### Alpha Vantage paid settings
 
-Use your paid key in `FD_ALPHA_VANTAGE_API_KEY`. In xlwings Lite, add either of these optional **Local** environment variables and restart the add-in. The formulas use the same arguments.
+Use your paid key in `FD_ALPHA_VANTAGE_API_KEY`. In xlwings Studio, add either of these optional **Local** environment variables and restart the add-in. The formulas use the same arguments.
 
 | Variable | Value |
 |---|---|
@@ -289,7 +308,7 @@ one filter string or an iterable of filter strings. The `types`, `start`,
 and `end` keyword arguments also work. Dates can be ISO text or
 Python dates. The result is a DataFrame with the same five columns as the
 Excel spill. Desktop Python uses direct HTTPS with `FD_EDGAR_USER_AGENT`.
-In xlwings Lite, the async client uses the EDGAR proxy settings below.
+In xlwings Studio, the async client uses the EDGAR proxy settings below.
 
 ```python
 from findatrix import Client, SyncClient
@@ -310,7 +329,7 @@ SEC EDGAR requires no API key. It supplies common USD measures from standard US-
 
 `FD.INFO` returns the legal name, CIK, tickers, exchanges, SIC code and description, filer category, fiscal year-end, state of incorporation, website where reported, and the latest filing reference. It shares the SEC Submissions cache with `FD.FINANCIALS` in all-fields mode. Desktop Python exposes the same information through `Client.fields()`, `SyncClient.fields()`, and `field_names()`.
 
-The default CORS proxy is `https://proxy.cors.dev/`. To choose a compatible HTTPS URL prefix, set `FD_EDGAR_PROXY` for EDGAR or `FD_CORS_PROXY` for both EDGAR and Yahoo as a **Local** environment variable in xlwings Lite and restart the add-in. The proxy must accept the SEC URL appended to the prefix and support SEC fair-access requirements and Company Facts response sizes. It can see the public filing requests and responses. [SEC fair-access guidance](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)
+The default CORS proxy is `https://proxy.cors.dev/`. To choose a compatible HTTPS URL prefix, set `FD_EDGAR_PROXY` for EDGAR or `FD_CORS_PROXY` for both EDGAR and Yahoo as a **Local** environment variable in xlwings Studio and restart the add-in. The proxy must accept the SEC URL appended to the prefix and support SEC fair-access requirements and Company Facts response sizes. It can see the public filing requests and responses. [SEC fair-access guidance](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)
 
 Findatrix shares a Company Facts download across statements for the same CIK and proxy within a Python session and caches it for up to 15 minutes. A new session starts with an empty cache.
 
@@ -322,7 +341,7 @@ For **as-filed numeric line items**, pass `"all"` as the final worksheet argumen
 
 All mode reads the current-period column of the requested primary statement rendered by EDGAR for each original 10-K (annual) or 10-Q (quarterly) in the date window. It includes company-specific lines where displayed and preserves the labels, values, and scale as shown. The Excel result adds a **Reported units and period** row. Quarterly cash flows can be year-to-date, and unreported values stay blank. Start with a short date range since each filing requires its own report downloads.
 
-In desktop Python, set `FD_EDGAR_USER_AGENT` to your name or organization and contact email (for example, `Example Research analyst@example.com`). Both clients send it to the SEC as the `User-Agent` header and connect directly over HTTPS. When `Client` runs in xlwings Lite it uses the proxy described above.
+In desktop Python, set `FD_EDGAR_USER_AGENT` to your name or organization and contact email (for example, `Example Research analyst@example.com`). Both clients send it to the SEC as the `User-Agent` header and connect directly over HTTPS. When `Client` runs in xlwings Studio it uses the proxy described above.
 
 ```python
 from findatrix import Client, SyncClient
@@ -339,13 +358,13 @@ In Python, read the as-displayed units and reporting durations from
 
 #### Test worksheet functions from source
 
-In a blank workbook on Windows desktop Excel, open xlwings Lite.
+In a blank workbook on Windows desktop Excel, open xlwings Studio.
 
 1. Go to **Files → Local Folders** and mount the project's `src` folder at `/findatrix_src`. Reuse that mount if you already set it up for the local examples.
-2. In the workbook's `requirements.txt`, add `pandas` and `tzdata` on separate lines. Leave out the Findatrix wheel for this workbook so xlwings Lite loads the project source.
+2. In the workbook's `requirements.txt`, add `pandas` and `tzdata` on separate lines. Leave out the Findatrix wheel for this workbook so xlwings Studio loads the project source.
 3. In the editor, create a file named `source_udfs.py` and paste in [the source UDF loader](../examples/source_udfs.py). Once the editor saves it, enter `=FD.PRICE("AAPL")` in a blank cell. Use the formulas above to test the other functions.
 
-Restart xlwings Lite after changing files in the mounted source folder so Python reloads them.
+Restart xlwings Studio after changing files in the mounted source folder so Python reloads them.
 
 ### Latest prices
 
@@ -354,7 +373,8 @@ Excel resolves each symbol and creates a temporary linked Stocks cell to read it
 ```python
 from findatrix import Client
 
-client = Client(book, provider="excel")
+client = Client(provider="excel")
+client.providers["excel"].book = book
 
 apple_price = await client.price("AAPL")
 apple_value = apple_price.at["AAPL", "Price"]
@@ -365,16 +385,19 @@ yahoo_watchlist = await client.price("AAPL, MSFT", provider="yahoo")
 If you already have linked cells, you can supply them through `stock_cells`. For example, if `Quotes!A1` and `Quotes!A2` already contain linked Stocks cells for AAPL and MSFT, pass their locations through `stock_cells`:
 
 ```python
-mapped_client = Client(
-    book, provider="excel",
+from findatrix import ExcelProvider
+
+excel = ExcelProvider(
+    book,
     stock_cells={"AAPL": ("Quotes", "A1"), "MSFT": ("Quotes", "A2")},
 )
 
+mapped_client = Client(provider="excel", providers={"excel": excel})
 apple_price = await mapped_client.price("AAPL")
 watchlist = await mapped_client.price("AAPL, MSFT")
 ```
 
-Prices are in each instrument's currency, and source update times may differ. The table has one row per unique symbol in first-seen order. The first failure raises. Findatrix leaves the mapped cells intact. Set `price_field` to the localized price field shown by Excel when needed.
+Prices are in each instrument's currency, and source update times may differ. The table has one row per unique symbol in first-seen order. The first failure raises. Findatrix leaves the mapped cells intact. Set `excel.price_field` to the localized price field shown by Excel when needed.
 
 [Latest prices script](../examples/latest_prices.py) · [Linked-cell prices script](../examples/linked_prices.py)
 
@@ -448,9 +471,9 @@ See the [financial statements guide](financials.md) for supported frequencies, d
 
 ### Request sizes and errors
 
-For the built-in Yahoo provider, read `client.yahoo_proxy` to inspect the configured URL. Assign an HTTPS proxy URL to change it, or assign `None` to disable it. Invalid URLs raise `ValueError` at assignment. Call `client.reset_yahoo_proxy()` to reload the configured default. An explicit constructor value takes precedence over the environment, including `None` to disable proxy access. These settings apply to Yahoo requests on non-PC Excel hosts.
+For the built-in Yahoo provider, read `client.yahoo_proxy` to inspect the configured URL. Assign an HTTPS proxy URL to change it, or assign `None` to disable it. Invalid URLs raise `ValueError` at assignment. Call `client.reset_yahoo_proxy()` to reload the configured default. An explicit constructor value takes precedence over the environment, including `None` to disable proxy access. These settings apply to Yahoo requests on Pyodide hosts.
 
-Yahoo divides the range into 60-calendar-day windows by default. Set `chunk_days` from 1 through 180 to change that size. Each request includes a one-day UTC margin on both ends and filters back to the requested local trading dates. External calls are sequential. The workbook needs automatic calculation and permission to add and delete temporary worksheets. Each historical request or quote owns a unique scratch worksheet, removed when the operation exits normally or raises a Python exception.
+Yahoo divides the range into 60-calendar-day windows by default. Set `chunk_days` from 1 through 180 to change that size. Each request includes a one-day UTC margin on both ends and filters back to the requested local trading dates. External calls are sequential. Only the Excel provider needs automatic calculation and permission to add and delete temporary worksheets. Each Excel historical request or quote owns a unique scratch worksheet, removed when the operation exits normally or raises a Python exception.
 
 Set `timeout=60` to allow up to 60 seconds of polling per formula. A stalled Excel host call can outlast the polling timeout. Excel can report `#VALUE!` for a large payload, blocked request or unsupported function. Try a single ticker with a short date range to distinguish these. Yahoo's endpoint is unofficial and can change or throttle requests. Excel may report a formula error for an empty or unsupported history. An empty Yahoo result with no timestamps yields an empty history if the source returned a valid result object.
 
@@ -477,7 +500,7 @@ client = Client(provider="table", providers={"table": TableProvider({"AAPL": aap
 history = await client.history("AAPL", start="2024-01-01", end="2024-02-01")
 ```
 
-Return one row per exchange-local date with the six numeric fields, using missing values for unavailable data. The client handles field order, alignment and weekly/monthly aggregation. Pass the workbook as the first argument as well to retain the built-in providers. A custom mapping entry with an existing name replaces that provider for the client.
+Return one row per exchange-local date with the six numeric fields, using missing values for unavailable data. The client handles field order, alignment and weekly/monthly aggregation. A custom mapping entry with an existing name replaces that provider for the client.
 
 [Custom provider script with sample data](../examples/custom_provider.py)
 
@@ -488,14 +511,16 @@ select the cell, choose **Stocks** on the **Data** tab, and confirm the match.
 Map the linked cell when creating the client. These reads leave it intact.
 
 ```python
-client = Client(book, stock_cells={"AAPL": ("Quotes", "A1")})
+client = Client(provider="excel")
+client.providers["excel"].book = book
+client.providers["excel"].stock_cells = {"AAPL": ("Quotes", "A1")}
 names = await client.field_names("AAPL")                       # list[str]
 all_values = await client.fields("AAPL")                       # dict
 selected = await client.fields("AAPL", ["Change", "Market cap", "P/E"])
 change = (await client.fields("AAPL", "Change"))["Change"]      # A1.Change
 ```
 
-Discovery reads the linked cell's actual property names through the xlwings Lite
+Discovery reads the linked cell's actual property names through the xlwings Studio
 Office.js bridge, using local-language names. If linked metadata is unavailable,
 Findatrix tries Excel's GetFieldNames() spill. Hosts without either discovery
 mechanism can still read explicitly named fields with FIELDVALUE. Use labels
@@ -514,7 +539,7 @@ These methods are optional provider capabilities. With Yahoo they read chart met
 
 ### Get instrument information
 
-Inside an xlwings Lite async script or notebook:
+Inside an xlwings Studio async script or notebook:
 
 ```python
 from findatrix import Symbol
@@ -524,7 +549,7 @@ excel_info = await excel_symbol.info
 print(excel_info.get("Change"))
 fresh_excel_info = await excel_symbol.get_info()
 
-yahoo_symbol = Symbol("AAPL", book=book, provider="yahoo")
+yahoo_symbol = Symbol("AAPL", provider="yahoo")
 yahoo_info = await yahoo_symbol.info
 print(yahoo_info.get("regularMarketPrice"))
 ```
@@ -555,7 +580,7 @@ all keys. Names are case-sensitive. Missing requested keys return None.
 Use `write_info()` to save an instrument snapshot as a `Field | Value` table starting at an Excel cell. Nested dictionaries and lists are written as JSON.
 
 ```python
-client = Client(book)
+client = Client()
 sheet = book.sheets.active
 await client.write_info(excel_info, target=sheet["A1"])
 await client.write_info(yahoo_info, target=sheet["D1"])

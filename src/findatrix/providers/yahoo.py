@@ -48,25 +48,17 @@ def parse_chart(raw, start, end):
 
 
 class YahooProvider:
-    def __init__(self, book, timeout, chunk_days, *, proxy=DEFAULT_YAHOO_PROXY, worksheet=False):
-        self.book = book
+    def __init__(self, timeout=30, chunk_days=60, *, proxy=DEFAULT_YAHOO_PROXY, cors_dev_key=None):
+        self.cors_dev_key = cors_dev_key
         self.timeout = timeout
         self.chunk_days = chunk_days
         self.proxy = proxy
-        self.worksheet = worksheet
-        self._use_webservice = False
-
-    def use_webservice(self, enabled: bool):
-        """Opt into Excel WEBSERVICE on Windows for this Yahoo provider."""
-        if not isinstance(enabled, bool):
-            raise ValueError("use_webservice must be True or False")
-        self._use_webservice = enabled
 
     async def get_info(self, symbol):
         path = quote(symbol, safe="")
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{path}?range=1d&interval=1d"
         async with yahoo_transport(
-            self.book, self.timeout, self.proxy, worksheet=self.worksheet, use_webservice=self._use_webservice,
+            self.timeout, self.proxy, cors_dev_key=self.cors_dev_key,
         ) as fetch:
             raw = await fetch(url)
         chart = json.loads(raw)["chart"]
@@ -112,14 +104,13 @@ class YahooProvider:
     async def financials(self, symbol, **options):
         from .financials import retrieve_financials
         return await retrieve_financials(
-            self.book, symbol, self.timeout, proxy=self.proxy, worksheet=self.worksheet,
-            use_webservice=self._use_webservice, **options
+            symbol, self.timeout, proxy=self.proxy, cors_dev_key=self.cors_dev_key, **options
         )
 
     async def history(self, symbol, start, end):
         chunks = []
         async with yahoo_transport(
-            self.book, self.timeout, self.proxy, worksheet=self.worksheet, use_webservice=self._use_webservice,
+            self.timeout, self.proxy, cors_dev_key=self.cors_dev_key,
         ) as fetch:
             while start < end:
                 stop = min(start + self.chunk_days * DAY, end)

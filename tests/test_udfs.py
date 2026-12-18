@@ -1,5 +1,8 @@
 import json
 import asyncio
+import runpy
+from pathlib import Path
+from typing import get_args
 from datetime import datetime, timezone
 from math import log
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -11,6 +14,31 @@ import pandas as pd
 from findatrix import Client, DataError, SyncClient, udfs
 from findatrix.providers import alpaca, alpha_vantage, fred, sec_edgar, yahoo_transport
 from findatrix.udfs import returns
+
+
+class DropdownTests(TestCase):
+    def test_only_windows_registers_dropdowns(self):
+        source = Path(__file__).resolve().parents[1] / "examples" / "source_udfs.py"
+        for platform in ("PC", "Mac", "OfficeOnline", "iOS", "unknown", None):
+            js = MagicMock()
+            js.Office.context.platform = platform
+            with patch.dict("sys.modules", {"js": js if platform else None}):
+                for module in ("findatrix.udfs", "source_udfs"):
+                    with self.subTest(platform=platform, module=module):
+                        if module == "source_udfs":
+                            functions = runpy.run_path(str(source))
+                        else:
+                            functions = runpy.run_path(udfs.__file__, run_name="findatrix._test_udfs")
+                        args = functions["history"].__annotations__
+                        if platform == "PC":
+                            self.assertEqual(get_args(args["provider"]), ("alpaca", "alpha_vantage", "yahoo"))
+                            codes, metadata = get_args(args["interval"])
+                            self.assertEqual(get_args(codes), ("d", "w", "m"))
+                            self.assertEqual(metadata["tooltips"]["d"], "Daily")
+                        else:
+                            self.assertIs(args["provider"], str)
+                            self.assertIs(args["interval"], str)
+                        self.assertIs(functions["filings"].__annotations__["hyperlink"], bool)
 
 
 class FredTests(TestCase):
@@ -309,7 +337,7 @@ class YahooWorksheetTests(IsolatedAsyncioTestCase):
             "regularMarketPrice": 123.5, "regularMarketTime": 1704205800, "details": ["Nasdaq"],
         }}]}})
         with patch.dict("os.environ", {"FD_YAHOO_PROXY": "https://example.com/"}), patch.object(
-            yahoo_transport, "office_platform", side_effect=AssertionError
+            yahoo_transport, "sys", MagicMock(platform="emscripten")
         ), patch.object(
             yahoo_transport, "_proxy_fetch", AsyncMock(return_value=raw)
         ) as fetch:
@@ -332,7 +360,7 @@ class YahooWorksheetTests(IsolatedAsyncioTestCase):
         self.assertTrue(urls[2].startswith(yahoo_transport.DEFAULT_YAHOO_PROXY))
 
     async def test_history_and_financials_spill_with_blanks(self):
-        async def fetch(url, timeout):
+        async def fetch(url, timeout, cors_dev_key=None):
             if "/chart/" in url:
                 return json.dumps({"chart": {"result": [{
                     "meta": {"exchangeTimezoneName": "UTC"},
@@ -347,7 +375,8 @@ class YahooWorksheetTests(IsolatedAsyncioTestCase):
                 {key: rows if key == "annualOperatingCashFlow" else []},
             ]}})
 
-        with patch.object(yahoo_transport, "_proxy_fetch", side_effect=fetch):
+        with (patch.object(yahoo_transport, "sys", MagicMock(platform="emscripten")),
+              patch.object(yahoo_transport, "_proxy_fetch", side_effect=fetch)):
             history = await udfs.history("AAPL, MSFT", "2024-01-01", "2024-02-01", provider="yahoo")
             statement = await udfs.financials("AAPL", "cash_flow", start="2024-01-01",
                                               end="2024-02-01", provider="yahoo")
@@ -748,7 +777,7 @@ class AlpacaWorksheetTests(IsolatedAsyncioTestCase):
         self.assertEqual(prices[1], ["AAPL", "2024-01-02 14:30:00 UTC", 123.5])
 
     async def test_basic_feeds_and_adjusted_history(self):
-        async def get_json(path, timeout):
+        async def get_json(path, timeout, **options):
             params = parse_qs(urlsplit(path).query)
             if "/trades/latest" in path:
                 self.assertEqual(params, {"symbols": ["AAPL"], "feed": ["iex"]})

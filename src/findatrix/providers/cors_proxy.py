@@ -12,8 +12,8 @@ def configured_proxy(provider_variable):
             or DEFAULT_CORS_PROXY)
 
 
-def cors_dev_headers(authority):
+def cors_dev_headers(authority, key=None):
     if authority.casefold() not in ("proxy.cors.dev", "proxy.cors.dev:443"):
         return {}
-    key = getenv("FD_CORS_DEV_KEY", "").strip()
+    key = (getenv("FD_CORS_DEV_KEY", "") if key is None else key).strip()
     return {"X-Cors-Key": key} if key else {}

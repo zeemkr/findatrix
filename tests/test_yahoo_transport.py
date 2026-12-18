@@ -1,11 +1,9 @@
 import unittest
 from collections import OrderedDict
-from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 import json
-import warnings
 
 from findatrix import Client, SyncClient, udfs
 from findatrix.providers import fred, sec_edgar
@@ -15,41 +13,22 @@ from findatrix.providers import yahoo_transport as transport
 
 
 class TestCorsDevConnection(unittest.IsolatedAsyncioTestCase):
-    async def test_yahoo_provider_switches_routes_on_windows(self):
+    async def test_pyodide_routes_without_workbook(self):
         raw = json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": 42}}]}})
-
-        @asynccontextmanager
-        async def scratch(book):
-            yield {"A1": object()}
-
-        client = Client(object(), provider="yahoo")
-        yahoo = client.providers["yahoo"]
-        with (patch.object(transport, "office_platform", return_value="PC"),
-              patch.object(transport, "scratch", scratch),
-              patch.object(transport, "evaluate", AsyncMock(return_value=raw)) as excel,
-              patch.object(transport, "_proxy_fetch", AsyncMock(return_value=raw)) as proxy):
-            await client.price("AAPL")
-            excel.assert_not_awaited()
-            yahoo.use_webservice(True)
-            await client.price("AAPL")
-            excel.assert_awaited_once()
-            yahoo.use_webservice(False)
-            await client.price("AAPL")
-            self.assertEqual(proxy.await_count, 2)
-
-    async def test_workbook_edgar_and_fred_use_proxy_even_when_yahoo_opts_in(self):
         csv = "observation_date,DGS10\n2025-01-02,4.57\n"
-        client = Client(object())
-        client.providers["yahoo"].use_webservice(True)
-        with (patch.object(transport, "office_platform", return_value="PC"),
-              patch.object(transport, "evaluate", AsyncMock()) as excel,
+        with (patch("sys.platform", "emscripten"),
+              patch.object(transport, "_proxy_fetch", AsyncMock(return_value=raw)) as yahoo_proxy,
               patch.object(fred, "get_text", AsyncMock(return_value=csv)) as fred_proxy,
               patch.object(sec_edgar, "_cached_json", AsyncMock(return_value={})) as edgar_proxy,
               patch.dict("os.environ", {"FD_FRED_PROXY": "https://proxy.cors.dev/",
                                        "FD_EDGAR_PROXY": "https://proxy.cors.dev/"})):
+            client = Client(cors_dev_key="override")
+            await client.price("AAPL", provider="yahoo")
+            self.assertEqual(yahoo_proxy.await_args.args[2], "override")
             await client.fred("DGS10")
             await client.providers["edgar"]._fetch("https://data.sec.gov/submissions/test.json", 60)
-            excel.assert_not_awaited()
+            self.assertEqual(fred_proxy.await_args.kwargs["headers"]["X-Cors-Key"], "override")
+            self.assertEqual(edgar_proxy.await_args.args[-1], "override")
             self.assertEqual(fred_proxy.call_args.args[0], "proxy.cors.dev")
             self.assertEqual(edgar_proxy.call_args.args[0][0], "proxy.cors.dev")
 
@@ -91,7 +70,7 @@ class TestProxyConfiguration(unittest.TestCase):
             "FD_CORS_PROXY": shared, "FD_YAHOO_PROXY": " ", "FD_EDGAR_PROXY": "",
         }, clear=True):
             self.assertEqual(udfs._market_client("yahoo").yahoo_proxy, shared)
-            client = Client(object(), provider="yahoo", yahoo_proxy=None)
+            client = Client(provider="yahoo", yahoo_proxy=None)
             self.assertIsNone(client.yahoo_proxy)
             client.reset_yahoo_proxy()
             self.assertEqual(client.yahoo_proxy, shared)
@@ -101,7 +80,7 @@ class TestProxyConfiguration(unittest.TestCase):
                 "FD_YAHOO_PROXY": "https://yahoo-proxy.example/",
                 "FD_EDGAR_PROXY": "https://edgar-proxy.example/sec/",
             }):
-                self.assertEqual(Client(object(), provider="yahoo").yahoo_proxy,
+                self.assertEqual(Client(provider="yahoo").yahoo_proxy,
                                  "https://yahoo-proxy.example/")
                 self.assertEqual(sec_edgar._proxy(), ("edgar-proxy.example", "/sec/"))
 
@@ -164,34 +143,12 @@ class TestYahooTransport(unittest.IsolatedAsyncioTestCase):
                     await transport._proxy_fetch(f"https://{host}/https://query1.finance.yahoo.com/", 2)
                 self.assertEqual(str(error.exception), message)
 
-    async def test_pc_uses_excel_even_with_proxy_configured(self):
-        @asynccontextmanager
-        async def scratch(book):
-            yield {"A1": "cell"}
-
-        with patch.object(transport, "office_platform", return_value="PC"), \
-             patch.object(transport, "scratch", scratch), \
-             patch.object(transport, "evaluate", AsyncMock(return_value="{}")) as evaluate, \
-             patch.object(transport, "_proxy_fetch", AsyncMock()) as proxy:
-            book = object()
-            async with transport.yahoo_transport(book, 30, use_webservice=True) as fetch:
+    async def test_pyodide_proxy_configuration(self):
+        with (patch.object(transport, "sys", SimpleNamespace(platform="emscripten")),
+              patch.object(transport, "_proxy_fetch", AsyncMock(return_value="{}")) as proxy):
+            async with transport.yahoo_transport(30, "https://example.org/proxy/") as fetch:
                 self.assertEqual(await fetch("https://example.com"), "{}")
-            evaluate.assert_awaited_once_with(book, "cell", '=WEBSERVICE("https://example.com")', 30)
-            proxy.assert_not_awaited()
-
-    async def test_non_pc_uses_configured_proxy_without_warning(self):
-        for platform in ("Mac", "OfficeOnline", "iOS"):
-            with patch.object(transport, "office_platform", return_value=platform), \
-                 patch.object(transport, "_proxy_fetch", AsyncMock(return_value="{}")) as proxy, \
-                 warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter("always")
-                async with transport.yahoo_transport(object(), 30, "https://example.org/proxy/") as fetch:
-                    self.assertEqual(await fetch("https://example.com"), "{}")
-                proxy.assert_awaited_once_with("https://example.org/proxy/https://example.com", 30)
-                self.assertEqual(caught, [])
-
-    async def test_disabled_proxy(self):
-        with patch.object(transport, "office_platform", return_value="Mac"):
+            proxy.assert_awaited_once_with("https://example.org/proxy/https://example.com", 30, None)
             with self.assertRaises(DataError):
-                async with transport.yahoo_transport(object(), 30, None):
+                async with transport.yahoo_transport(30, None):
                     self.fail("Disabled proxy must not be used")
