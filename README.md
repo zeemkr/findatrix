@@ -1,0 +1,172 @@
+# findatrix
+
+**Findatrix** brings prices, market history, and financial statements into Excel
+through [xlwings Lite](https://lite.xlwings.org/). Worksheet formulas support
+[Alpaca](https://alpaca.markets/), [Alpha Vantage](https://www.alphavantage.co/),
+[SEC EDGAR](https://www.sec.gov/search-filings), [FRED](https://fred.stlouisfed.org/),
+and [Yahoo Finance](https://finance.yahoo.com/) (testing purpose). The library also supports Microsoft
+365's linked financial data through its workbook client.
+
+
+Use the async `Client` in xlwings Lite, Pyodide, or an existing event loop.
+`Client(book, provider="excel")` uses Excel, which requires a qualifying Microsoft 365
+subscription with access to Excel's financial data features.
+
+In an xlwings Lite workbook script, use `await` to retrieve data and write
+the results to the active worksheet. Run this example on a blank sheet with
+your Alpaca credentials configured in xlwings Lite.
+
+```python
+import xlwings as xw
+from findatrix import Client
+from xlwings import script
+
+
+@script
+async def load_market_data(book: xw.BookAsync):
+    client = Client(book)
+    sheet = book.sheets.active
+
+    prices = await client.price(["AAPL", "MSFT"], provider="alpaca")
+    yields = await client.fred("DGS10", start="2025-01-01", end="2025-02-01")
+
+    sheet["A1"].value = prices
+    sheet["D1"].value = yields
+    await book.flush()
+```
+
+For desktop Python, use `SyncClient`. Yahoo Finance connects directly over
+HTTPS and requires no API key. Set any required provider credentials in the
+shell or IDE that runs Python.
+
+```python
+from findatrix import SyncClient
+
+alpaca = SyncClient(provider="alpaca")
+print(alpaca.price("AAPL"))
+
+alpha = SyncClient(provider="alpha_vantage")
+print(alpha.financials("IBM"))
+
+yahoo = SyncClient(provider="yahoo")
+print(yahoo.price("AAPL"))
+```
+
+### Excel worksheet functions (UDFs)
+
+After installing Findatrix in xlwings Lite, enter these formulas directly in
+Excel. Put each formula in a separate area so its results have room to spill.
+The Yahoo Finance and FRED examples require no API key.
+
+```excel
+=FD.PRICE("AAPL","yahoo")
+=FD.HISTORY("AAPL",DATE(2025,1,1),DATE(2025,2,1),"d","yahoo")
+=FD.FRED("DGS10",DATE(2025,1,1),DATE(2025,2,1))
+```
+
+> **findatrix** is an early-release package provided "as is,"
+> without warranty of any kind. Its stability, accuracy, and
+> reliability are not guaranteed, and it may contain bugs.
+> Use it at your own risk.
+>  
+> **findatrix** has been tested mostly on Windows 11.
+> It has been tested on Mac only minimally and compatibility has not been verified.
+
+
+> [!IMPORTANT]
+> **Legal Disclaimer**
+>
+> **findatrix** is intended for educational and research purposes only.
+> It is an early-release package provided "as is," without
+> warranty of any kind. Its stability, accuracy, and reliability
+> are not guaranteed, and it may contain bugs. Use it at your own risk.
+>
+> **findatrix** is not a financial data provider. It retrieves data
+> from [Alpaca](https://alpaca.markets/), [Alpha Vantage](https://www.alphavantage.co/),
+> [SEC EDGAR](https://www.sec.gov/search-filings), [FRED](https://fred.stlouisfed.org/),
+> [Microsoft 365 Excel](https://www.microsoft.com/en-us/microsoft-365/excel),
+> and [Yahoo Finance](https://finance.yahoo.com/). All data remains
+> subject to the respective providers' copyright, licensing,
+> terms of use, and usage restrictions.
+>
+> Users are responsible for ensuring that their access, use,
+> storage, and redistribution of data comply with the applicable
+> terms and licensing requirements.
+>
+> Please refer to the following official resources:
+>
+> - **Alpaca**
+>   - [Alpaca Terms and Conditions](https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf)
+>
+> - **Alpha Vantage**
+>   - [Alpha Vantage Terms of Service](https://www.alphavantage.co/terms_of_service/)
+>
+> - **SEC EDGAR**
+>   - [Accessing EDGAR Data and Fair Access Guidelines](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data#fair-access)
+>
+> - **FRED**
+>   - [FRED Services Terms of Use](https://fred.stlouisfed.org/legal/terms/)
+>
+> - **Microsoft Excel**
+>   - [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement)
+>   - [Financial Data Sources and Usage Restrictions](https://support.microsoft.com/en-us/excel/about-the-stocks-financial-data-sources)
+>
+> - **Yahoo Finance**
+>   - [Yahoo Terms of Service](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html)
+>   - [Yahoo API Terms of Use](https://policies.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.htm)
+>   - [Yahoo Terms and Policies](https://policies.yahoo.com/us/en/yahoo/terms/index.htm)
+>   - [Financial Data Providers and Usage Restrictions](https://help.yahoo.com/kb/finance/article-exchanges-data-delays-sln2310.html)
+>
+> All third-party product names, service names, logos, and trademarks are the
+> property of their respective owners. They are used for identification purposes only.
+>
+> **Findatrix** is an independent project with no affiliation, endorsement,
+> approval, or sponsorship from the providers mentioned here.
+> Third-party data sources and endpoints may change or become
+> unavailable without notice. Data is provided “as is,” with no guarantee of
+> accuracy, completeness, or timeliness.
+
+
+### Proxy Access in Excel
+
+**Privacy and service availability warning:**
+Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Lite (`Client` and Excel User Defined Functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
+
+Set `FD_CORS_PROXY` as a Local environment variable in xlwings Lite to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default. For Yahoo in Windows Excel, call `client.providers["yahoo"].use_webservice(True)` to opt into Excel's `WEBSERVICE()`.
+
+`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to [Alpaca Basic](docs/api.md#alpaca-basic-setup), which connects directly using credentials from a free paper account.
+
+`FD.FINANCIALS` defaults to [SEC EDGAR](docs/api.md#sec-edgar-setup), which requires no API key. [Alpha Vantage](docs/api.md#alpha-vantage-setup) is also available with a free API key.
+
+
+`FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or Adj Close column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](docs/api.md#fdplot).
+
+For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Lite. See [CORS.dev Connection setup](docs/api.md#corsdev-connection-setup).
+
+### Documentation
+
+[**Findatrix website**](https://investmentstech.com/findatrix/)
+
+[API and provider guide](docs/api.md)
+
+[Provider compatibility table](docs/provider-compatibility.md)
+
+[Paid plans and API key setup](docs/paid-provider-setup.md)
+
+[xlwings Lite package installation](https://lite.xlwings.org/dependencies) · [xlwings Lite async API](https://lite.xlwings.org/async-api)
+
+## Feedback and Support
+
+Feedback, suggestions, and questions are welcome!
+
+- Visit [Discussions](https://github.com/zeemkr/findatrix/discussions) for questions,
+  feedback, and feature suggestions.
+- Visit [Issues](https://github.com/zeemkr/findatrix/issues) to report bugs or
+  technical problems.
+
+## License
+
+findatrix is released under the [MIT License](LICENSE).
+
+### Acknowledgments
+Codex and ChatGPT assisted with the project.

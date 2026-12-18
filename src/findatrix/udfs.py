@@ -1,0 +1,498 @@
+"""Excel worksheet functions registered by the Findatrix wheel."""
+
+from datetime import date, datetime, timedelta
+from hashlib import sha256
+from itertools import chain
+import json
+from math import isfinite
+from numbers import Real
+from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args, get_origin
+
+import pandas as pd
+import xlwings as xw
+from xlwings import arg, func, script
+
+from .core import (
+    DEFAULT_MARKET_PROVIDER, DEFAULT_SEC_PROVIDER, Client,
+    _history_rows, _info_rows, _parse_symbols, _utc_time, _validate_returns,
+)
+from .providers.base import DataError
+from .providers.fred import FredFrequency
+from .providers.sec_edgar import SecEdgarProvider
+from .providers.sec_filings import FILING_COLUMNS
+from .providers.yahoo import YahooProvider
+from .providers.yahoo_transport import default_yahoo_proxy
+
+if TYPE_CHECKING:
+    from xlwings.pro.caller import Caller
+else:
+    # Desktop xlwings may not expose the Studio caller type.
+    Caller = getattr(xw, "Caller", object)
+
+FilingType = Literal["all", "8-k", "10-k", "10-q", "proxy", "ownership"]
+_OMITTED_CALLER = cast(Caller, None)
+_filing_link_ranges = {}
+_latest_plot_updates = {}
+_FRED_URL = "https://fred.stlouisfed.org/"
+_LINK_HEADER = "Link (delete manually)"
+
+
+HistoryInterval = Annotated[
+    Literal["d", "w", "m"],
+    {"tooltips": {"d": "Daily", "w": "Weekly", "m": "Monthly"}},
+]
+FinancialStatement = Annotated[
+    Literal["income", "balance_sheet", "cash_flow"],
+    {"tooltips": {
+        "income": "Income statement (default).",
+        "balance_sheet": "Balance sheet. Choose annual or quarterly frequency.",
+        "cash_flow": "Cash flow statement.",
+    }},
+]
+FinancialFrequency = Annotated[
+    Literal["annual", "quarterly", "trailing"],
+    {"tooltips": {
+        "annual": "Annual reporting periods (default).",
+        "quarterly": "Quarterly reporting periods.",
+        "trailing": "Yahoo only. Trailing figures for income and cash flow statements.",
+    }},
+]
+
+
+def _market_client(provider):
+    if provider in ("alpaca", "alpha_vantage"):
+        return Client(provider=provider)
+    if provider != "yahoo":
+        raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
+    proxy = default_yahoo_proxy()
+    source = YahooProvider(None, timeout=30, chunk_days=60, proxy=proxy, worksheet=True)
+    return Client(provider=provider, providers={provider: source})
+
+
+def _sec_client():
+    return Client(provider="edgar", providers={"edgar": SecEdgarProvider(use_proxy=True)})
+
+
+def _worksheet_symbols(values):
+    if isinstance(values, str):
+        return _parse_symbols(values)
+    parts = []
+    for cell in chain.from_iterable(zip(*values)):
+        # Excel passes empty cells as zero to custom functions.
+        if cell in (None, "", 0):
+            continue
+        if not isinstance(cell, str):
+            raise ValueError("Symbols must be text")
+        parts.append(cell)
+    return _parse_symbols(" ".join(parts))
+
+
+def _worksheet_symbol(values):
+    symbols = _worksheet_symbols(values)
+    if len(symbols) != 1:
+        raise ValueError("Supply one symbol")
+    return symbols[0]
+
+
+def _worksheet_date(value):
+    if not isinstance(value, Real) or isinstance(value, bool):
+        return value
+    if not isfinite(value) or not 1 <= value < 2958466 or int(value) == 60:
+        raise ValueError("Supply a valid Excel date or ISO date text (YYYY-MM-DD)")
+    # Excel's default date system counts a fictitious February 29, 1900.
+    origin = date(1899, 12, 31) if value < 60 else date(1899, 12, 30)
+    return origin + timedelta(days=int(value))
+
+
+def _mac_text_options(function):
+    """Register enum arguments as text on Excel for Mac."""
+    try:
+        from js import Office
+        is_mac = str(Office.context.platform).casefold() == "mac"
+    except (ImportError, AttributeError):
+        is_mac = False
+
+    if is_mac:
+        for name, annotation in function.__annotations__.items():
+            if get_origin(annotation) is Annotated:
+                annotation = get_args(annotation)[0]
+            if get_origin(annotation) is Literal:
+                function.__annotations__[name] = str
+    return function
+
+
+@func(namespace="fd", name="PRICE")
+@arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
+@_mac_text_options
+async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+    """Fetch market prices and spill Symbol, Time, and Price."""
+    client = _market_client(provider)
+    source = client.providers[provider]
+    rows = [["Symbol", "Time", "Price"]]
+    for symbol in _worksheet_symbols(symbols):
+        quote, stamp = await client._price(source, provider, symbol, with_time=True)
+        rows.append([symbol, _utc_time(stamp), quote])
+    return rows
+
+
+@func(namespace="fd", name="SNAPSHOT")
+@arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
+@_mac_text_options
+async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+    """Spill a market watchlist. Format Daily Change as a percentage in Excel."""
+    data = await _market_client(provider).snapshot(_worksheet_symbols(symbols))
+    values = data.astype(object).where(data.notna(), None)
+    return [data.columns.tolist(), *map(list, values.itertuples(index=False, name=None))]
+
+
+@func(namespace="fd", name="INFO")
+@arg("symbol", ndim=2, doc="One market symbol or an SEC CIK for SEC EDGAR.")
+@_mac_text_options
+async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+    """Fetch asset or quote information and spill Field and Value."""
+    client = _sec_client() if provider == "edgar" else _market_client(provider)
+    fields = await client.fields(_worksheet_symbol(symbol))
+    if provider == "alpaca":
+        fields["Time"] = _utc_time(fields["Time"])
+    return _info_rows(fields)
+
+
+@func(namespace="fd", name="HISTORY")
+@arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
+@_mac_text_options
+async def history(symbols, start, end, interval: HistoryInterval = "d",
+                  provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+    """Fetch price history with an exclusive end date."""
+    client = _market_client(provider)
+    requested = _worksheet_symbols(symbols)
+    data = await client.history(
+        requested, start=_worksheet_date(start), end=_worksheet_date(end), interval=interval,
+    )
+    return _history_rows(data, requested[0])
+
+
+@func(namespace="fd", name="FRED")
+@arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
+@arg("frequency", doc="Native frequency or a FRED aggregation code.")
+@_mac_text_options
+async def fred(series_ids, start=None, end=None,
+               frequency: FredFrequency = "native"):
+    """Download FRED observations without an API key."""
+    result = await Client(provider="fred").fred(
+        _worksheet_symbols(series_ids), _worksheet_date(start) if start else None,
+        _worksheet_date(end) if end else None, frequency,
+    )
+    return [["Date", *result.columns], *(
+        [day.to_pydatetime(), *(float(value) if pd.notna(value) else "" for value in values)]
+        for day, *values in result.itertuples(name=None)
+    )]
+
+
+@func(namespace="fd", name="FRED_INFO")
+@arg("series_id", doc="One FRED series ID, such as UNRATE.")
+async def fredinfo(series_id: str):
+    """Return keyless FRED metadata as Field and Value rows."""
+    result = await Client(provider="fred").fred_info(series_id)
+    return [list(result.columns), *result.values.tolist()]
+
+
+@func(namespace="fd", name="FRED_SEARCH")
+@arg("hyperlink", doc="Add a clickable link beside the URL. Defaults to TRUE.")
+async def fredsearch(hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
+    """Return the FRED website URL."""
+    result = [["URL"], [_FRED_URL]]
+    if hyperlink and caller is not None:
+        return xw.WithScript(result, "write_fred_search_link",
+                             args=[caller.sheet_name, caller.address])
+    return result
+
+
+@script
+async def write_fred_search_link(book: xw.BookAsync, sheet_name: str, address: str):
+    anchor = book.sheets[sheet_name][address]
+    url_cell = anchor.offset(1, 0)
+    if await url_cell.get_value() != _FRED_URL:
+        return
+    url_address = url_cell.get_address(False, False)
+    links = anchor.offset(0, 1).resize(2, 1).options(ndim=2)
+    formulas = [[_LINK_HEADER], [f'=HYPERLINK({url_address},"FRED SEARCH")']]
+    await _write_links(book, links, formulas, "Leave the column next to the FRED URL empty for the link")
+    await _format_links(book, links.offset(1, 0).resize(1, 1))
+
+
+async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
+    if not event.address or not event.sheet:
+        return
+    sheet = book.sheets[event.sheet]
+    for address in event.address.split(","):
+        anchor = sheet[address]
+        if anchor.shape != (1, 1):
+            continue
+        source = await anchor.get_formula()
+        if not isinstance(source, str) or not source.strip().upper().endswith("FD.FRED_SEARCH()"):
+            continue
+        link = anchor.offset(0, 1).options(ndim=2)
+        url_cell = anchor.get_address(False, False)
+        formula = f'=HYPERLINK({url_cell},"FRED SEARCH")'
+        await _write_links(book, link, [[formula]],
+                           "Leave the cell to the right of FD.FRED_SEARCH empty for the link")
+        await _format_links(book, link)
+
+
+@func(namespace="fd", name="FINANCIALS")
+@arg("symbol", ndim=2, doc="One equity symbol.")
+@_mac_text_options
+async def financials(symbol, statement: FinancialStatement = "income",
+                     frequency: FinancialFrequency = "annual", start=None, end=None,
+                     provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_SEC_PROVIDER,
+                     fields: Literal["default", "all"] = "default"):
+    """Fetch financial statements with measures as rows."""
+    if provider == "edgar":
+        client = _sec_client()
+    elif provider in ("alpha_vantage", "yahoo"):
+        client = _market_client(provider)
+    else:
+        raise ValueError('Choose provider="edgar", "alpha_vantage", or "yahoo"')
+    if fields == "all" and provider != "edgar":
+        raise ValueError('fields="all" is only available with SEC EDGAR')
+    if fields not in ("default", "all"):
+        raise ValueError('Choose fields="default" or "all"')
+    data = await client.financials(
+        _worksheet_symbol(symbol), statement=statement, frequency=frequency,
+        start=_worksheet_date(start) if start else None,
+        end=_worksheet_date(end) if end else None,
+        fields="all" if fields == "all" else None,
+    )
+    values = data.T.astype(object)
+    values = values.where(values.notna(), None)
+    rows = [["Measure", *values.columns]]
+    units = data.attrs.get("sec_edgar_display_units")
+    if units:
+        rows.append(["Reported units and period", *(units[day] for day in values.columns)])
+    rows.extend(map(list, values.itertuples(name=None)))
+    return rows
+
+
+def _filing_link_formulas(anchor, count):
+    formulas = [[_LINK_HEADER]]
+    for i in range(1, count + 1):
+        url_cell = anchor.offset(i, len(FILING_COLUMNS) - 1).get_address(False, False)
+        formulas.append([f'=HYPERLINK({url_cell},"View Filing")'])
+    return formulas
+
+
+async def _write_links(book, links, formulas, occupied_message):
+    existing = await links.get_formula()
+    if any(current[0] not in (None, "", expected[0])
+           for current, expected in zip(existing, formulas)):
+        raise ValueError(occupied_message)
+    links.formula = formulas
+    await book.flush()
+
+
+async def _format_links(book, links):
+    async with book.officejs():
+        font = links.api.format.font
+        font.color = "#0563C1"
+        font.underline = "Single"
+
+
+@script
+async def write_filing_links(book: xw.BookAsync, sheet_name: str, address: str, count: int):
+    anchor = book.sheets[sheet_name][address]
+    if await anchor.get_value() != FILING_COLUMNS[0]:
+        return
+    links = anchor.offset(0, len(FILING_COLUMNS)).resize(count + 1, 1).options(ndim=2)
+    await _write_links(book, links, _filing_link_formulas(anchor, count),
+                       "Leave the column next to Filing URL empty for the filing links")
+    if count:
+        await _format_links(book, links.offset(1, 0).resize(count, 1))
+
+
+async def clear_removed_filing_links(book: xw.BookAsync, event: xw.Event):
+    """Handle workbook link events registered by the workbook itself."""
+    if not event.address or not event.sheet:
+        return
+    tracked = [(key, count) for key, count in _filing_link_ranges.items()
+               if key[:2] == (book.name, event.sheet)]
+    if not tracked:
+        return
+    sheet = book.sheets[event.sheet]
+    edited = [sheet[address] for address in event.address.split(",")]
+    for key, count in tracked:
+        anchor = sheet[key[2]]
+        if not any(region.row <= anchor.row < region.row + region.shape[0]
+                   and region.column <= anchor.column < region.column + region.shape[1]
+                   for region in edited):
+            continue
+        formula = await anchor.get_formula()
+        if isinstance(formula, str) and "FD.FILINGS(" in formula.upper():
+            continue
+        first_link = anchor.offset(0, len(FILING_COLUMNS))
+        links = first_link.resize(count + 1, 1).options(ndim=2)
+        existing = await links.get_formula()
+        for i, (current, expected) in enumerate(zip(existing, _filing_link_formulas(anchor, count))):
+            if current == expected:
+                first_link.offset(i, 0).resize(1, 1).clear_contents()
+        await book.flush()
+        _filing_link_ranges.pop(key, None)
+
+
+@func(namespace="fd", name="FILINGS")
+@arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
+@arg("type", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
+@arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
+@_mac_text_options
+async def filings(symbol, type: FilingType = "all", start=None, end=None,
+                  hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
+    """List SEC filings and official document URLs, newest first."""
+    cik = symbol
+    if (isinstance(symbol, (list, tuple)) and len(symbol) == 1
+            and isinstance(symbol[0], (list, tuple)) and len(symbol[0]) == 1):
+        cik = symbol[0][0]
+    if (isinstance(cik, Real) and not isinstance(cik, bool) and
+            1 <= cik <= 9_999_999_999 and cik == int(cik)):
+        ticker = str(int(cik))
+    else:
+        ticker = _worksheet_symbol(symbol)
+    rows = await SecEdgarProvider(use_proxy=True).filings(
+        ticker, start=_worksheet_date(start) if start else None,
+        end=_worksheet_date(end) if end else None, types=type,
+    )
+    result = [list(FILING_COLUMNS), *rows]
+    if hyperlink and caller is not None:
+        return xw.WithScript(result, "write_filing_links",
+                             args=[caller.sheet_name, caller.address, len(rows)])
+    return result
+
+
+@func(namespace="fd", name="RETURN")
+@arg("fd", ndim=2, err_to_str=True, doc="The FD.HISTORY spill, such as A1#.")
+@arg("column", doc='Choose "Close" or "Adj Close" from the history spill.')
+@arg("display_name", doc="Header for the output column, such as Return close.")
+@arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
+@_mac_text_options
+async def returns(
+    fd,
+    column: Annotated[Literal["Close", "Adj Close"], {"tooltips": {
+        "Close": "Use the closing price.",
+        "Adj Close": "Use the adjusted closing price.",
+    }}],
+    display_name: str,
+    type: Annotated[
+        Literal["arith", "log"],
+        {"tooltips": {
+            "arith": "Arithmetic return (current / previous - 1).",
+            "log": "Logarithmic return (LN(current / previous)).",
+        }},
+    ] = "arith",
+):
+    """Calculate returns from a history spill, restarting at each symbol."""
+    _validate_returns(column, display_name, type)
+    if not fd or not {"Symbol", column}.issubset(fd[0]):
+        raise ValueError("Pass the FD.HISTORY spill, such as A1#, with its header row")
+    header, *rows = fd
+    if any(len(row) != len(header) for row in rows):
+        raise ValueError("FD.RETURN expects a rectangular history spill")
+    symbol_index = header.index("Symbol")
+    price_index = header.index(column)
+
+    history = pd.DataFrame(
+        ((row[symbol_index], row[price_index]) for row in rows),
+        columns=["Symbol", column], dtype=object,
+    )
+    result = await Client.returns(history, column, display_name, type, _excel_output=True)
+    return [list(result.columns), *result.values.tolist()]
+
+
+@func(namespace="fd", name="PLOT")
+@arg("fd", ndim=2, err_to_str=True, doc="The full spill, such as A1#, including its header row.")
+@arg("column", doc="Optional header. Defaults to all FRED series or the column after Date.")
+async def plot(fd, column=None, caller: Caller = _OMITTED_CALLER):
+    """Insert or refresh a large picture anchored at the formula cell."""
+    data = _plot_data(fd)
+    selected = Client._plot_columns(data, column)
+    column = selected[0] if len(selected) == 1 else None
+    figure = await Client.plot(data, column)
+    if caller is None:
+        return figure
+    columns = list(dict.fromkeys([*(name for name in ("Symbol", "Date") if name in data), *selected]))
+    payload = data[columns].to_json(orient="split", date_format="iso", double_precision=15, index=False)
+    revision = sha256(f"{column}\0{payload}".encode()).hexdigest()
+    key = _plot_key(caller.book_name, caller.sheet_name, caller.address)
+    _latest_plot_updates[key] = revision
+    return xw.WithScript(figure, "update_plot_picture",
+                         args=[caller.sheet_name, caller.address, revision, payload, column or ""])
+
+
+def _plot_data(fd):
+    if not fd or not all(isinstance(header, str) and header.strip() for header in fd[0]):
+        raise ValueError("Pass the full Findatrix spill, such as A1#, with its header row")
+    header, *rows = fd
+    if any(len(row) != len(header) for row in rows):
+        raise ValueError("FD.PLOT expects a rectangular spill")
+    data = pd.DataFrame(rows, columns=header)
+    if "Date" in data:
+        if pd.api.types.is_numeric_dtype(data["Date"]):
+            data["Date"] = data["Date"].map(lambda value: _worksheet_date(value) if pd.notna(value) else pd.NaT)
+        else:
+            dates = pd.to_datetime(data["Date"], format="ISO8601", errors="coerce")
+            if dates.notna().any():
+                data["Date"] = dates
+    return data
+
+
+def _place_plot(sheet, anchor, figure, name):
+    width, height = 360, 202.5
+    picture = sheet.pictures.add(
+        figure, name=name, update=True, anchor=sheet[anchor],
+        width=width, height=height, export_options={"dpi": 160},
+    )
+    # Updating a named picture can preserve its previous size.
+    picture.width = width
+    picture.height = height
+
+
+def _plot_key(book_name, sheet_name, address):
+    return book_name, sheet_name, address.replace("$", "").upper()
+
+
+@script
+def update_plot_picture(book: xw.Book, sheet_name: str, address: str,
+                        revision: str, payload: str, column: str):
+    """Refresh only the chart belonging to the formula that scheduled this run."""
+    key = _plot_key(book.name, sheet_name, address)
+    if _latest_plot_updates.get(key, revision) != revision:
+        return
+    sheet = book.sheets[sheet_name]
+    encoded = json.loads(payload)
+    figure = Client._plot_figure(_plot_data([encoded["columns"], *encoded["data"]]), column or None)
+    _place_plot(sheet, address, figure, f"Findatrix Plot {key[2]}")
+
+
+async def _read_plot_range(book, sheet, address):
+    address = address.strip()
+    if address.endswith("#"):
+        async with book.officejs() as ctx:
+            source = ctx.workbook.worksheets.getItem(sheet.name).getRange(address[:-1])
+            spill = source.getSpillingToRange()
+            spill.load("values")
+            await ctx.sync()
+            return spill.values
+    return await sheet[address].options(ndim=2, err_to_str=True).get_value()
+
+
+@script
+async def insert_plot(book: xw.BookAsync, data_range: str = "A1#", column: str = "Close",
+                      anchor: str = "L2", extra_range: str = ""):
+    """Insert a large Findatrix chart on the active sheet. Rerun to refresh it."""
+    sheet = book.sheets.active
+    data = await _read_plot_range(book, sheet, data_range)
+    if extra_range.strip():
+        extra = await _read_plot_range(book, sheet, extra_range)
+        if len(extra) != len(data):
+            raise ValueError("The data and extra ranges must have the same number of rows")
+        data = [list(left) + list(right) for left, right in zip(data, extra)]
+    figure = await Client.plot(_plot_data(data), column)
+    _place_plot(sheet, anchor, figure, "Findatrix Plot")
+    await book.flush()

@@ -1,0 +1,493 @@
+"""Provider selection, date normalization and multi-symbol alignment."""
+from datetime import date, datetime, timezone
+import json
+from itertools import chain, pairwise, repeat
+from math import isfinite, log
+from numbers import Real
+
+import pandas as pd
+
+from .providers.alpaca import AlpacaProvider
+from .providers.alpha_vantage import AlphaVantageProvider
+from .providers.base import DataError, FIELDS, empty_prices
+from .providers.excel import ExcelProvider
+from .providers.fred import FredProvider
+from .providers.sec_edgar import SecEdgarProvider
+from .providers.sec_filings import FILING_COLUMNS
+from .providers.yahoo import YahooProvider
+from .providers.yahoo_transport import CONFIGURED_YAHOO_PROXY, _proxy_prefix, default_yahoo_proxy
+
+DEFAULT_MARKET_PROVIDER = "alpaca"
+DEFAULT_SEC_PROVIDER = "edgar"
+
+
+def as_date(value):
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(value)
+
+
+def _parse_symbols(symbols):
+    if isinstance(symbols, str):
+        symbols = symbols.replace(",", " ").split()
+    symbols = list(dict.fromkeys(symbol.strip() for symbol in symbols))
+    if not symbols:
+        raise ValueError("Supply at least one symbol")
+    return symbols
+
+
+def _utc_time(stamp):
+    if not stamp:
+        return None
+    if type(stamp) is date:
+        return stamp.isoformat()
+    return datetime.fromisoformat(stamp).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _snapshot_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) and not isinstance(value, bool) else None
+
+
+def _history_rows(data, symbol=None):
+    if isinstance(data.columns, pd.MultiIndex):
+        symbols = data.columns.get_level_values("Symbol").unique()
+        histories = ((item, data.xs(item, axis=1, level="Symbol")) for item in symbols)
+    else:
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise ValueError("Supply symbol for single-symbol history")
+        histories = [(symbol.strip(), data)]
+
+    rows = [["Symbol", "Date", *FIELDS]]
+    for item, history in histories:
+        values = history.loc[:, list(FIELDS)].astype(object)
+        values = values.where(values.notna(), None)
+        rows.extend([item, day, *fields] for day, *fields in values.itertuples(name=None))
+    return rows
+
+
+def _info_rows(data):
+    return [["Field", "Value"], *(
+        [name, json.dumps(value, ensure_ascii=False, default=str)
+         if isinstance(value, (dict, list)) else value]
+        for name, value in data.items()
+    )]
+
+
+def _validate_returns(column, display_name, type):
+    if type not in ("arith", "log"):
+        raise ValueError("type must be arith or log")
+    if column not in ("Close", "Adj Close"):
+        raise ValueError("column must be Close or Adj Close")
+    if not isinstance(display_name, str) or not display_name.strip():
+        raise ValueError("Supply a display name for the return column")
+
+
+def _return_values(observations, type):
+    """Yield one result per (symbol, price) row, including Excel error values."""
+    observations = iter(observations)
+    first = next(observations, None)
+    if first is None:
+        return
+    yield ""
+    for (previous_symbol, previous), (symbol, current) in pairwise(chain((first,), observations)):
+        if previous_symbol != symbol or previous in (None, "") or current in (None, ""):
+            yield ""
+        elif not all(isinstance(item, Real) and not isinstance(item, bool)
+                     and isfinite(item) for item in (previous, current)):
+            yield "#VALUE!"
+        elif previous == 0:
+            yield "#DIV/0!"
+        elif type == "log" and (current == 0 or (current < 0) != (previous < 0)):
+            yield "#NUM!"
+        elif type == "log":
+            yield log(abs(current)) - log(abs(previous))
+        else:
+            yield current / previous - 1
+
+
+def _return_series(prices, symbols, type, *, excel_output=False):
+    values = prices.astype(object).where(prices.notna(), None)
+    results = _return_values(zip(symbols, values), type)
+    if excel_output:
+        return list(results)
+    return [float("nan") if isinstance(value, str) else value
+            for value in results]
+
+
+def aggregate(frame, interval):
+    if frame.empty or interval == "d":
+        return frame
+    # Calendar weeks include weekend-traded assets.
+    period = "W-SUN" if interval == "w" else "M"
+    groups = frame.groupby(frame.index.to_period(period), sort=True)
+    result = groups.agg({"Open": lambda s: s.iloc[0], "High": "max", "Low": "min", "Close": lambda s: s.iloc[-1],
+                         "Adj Close": lambda s: s.iloc[-1], "Volume": lambda s: s.sum(min_count=1)})
+    result.index = result.index.to_timestamp(how="start").rename("Date")
+    return result
+
+
+class Client:
+    def __init__(self, book=None, *, provider=None, providers=None,
+                 timeout=30, chunk_days=60, stock_cells=None, price_field="Price",
+                 yahoo_proxy=CONFIGURED_YAHOO_PROXY, alpha_vantage_requests_per_minute=None,
+                 alpha_vantage_premium_data=None, alpaca_requests_per_minute=None,
+                 alpaca_realtime_sip=None):
+        """Configure a workbook and/or a mapping of named provider instances."""
+        if not isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be positive and finite")
+        if type(chunk_days) is not int or not 1 <= chunk_days <= 180:
+            raise ValueError("chunk_days must be an integer from 1 through 180")
+        self.providers = {}
+        if book is not None:
+            self.providers["excel"] = ExcelProvider(book, timeout, stock_cells, price_field)
+        if yahoo_proxy is CONFIGURED_YAHOO_PROXY:
+            yahoo_proxy = default_yahoo_proxy()
+        self.providers.update(
+            yahoo=YahooProvider(book, timeout, chunk_days, proxy=yahoo_proxy),
+            alpaca=AlpacaProvider(
+                timeout, requests_per_minute=alpaca_requests_per_minute,
+                realtime_sip=alpaca_realtime_sip,
+            ),
+            alpha_vantage=AlphaVantageProvider(
+                timeout, requests_per_minute=alpha_vantage_requests_per_minute,
+                premium_data=alpha_vantage_premium_data,
+            ),
+            edgar=SecEdgarProvider(timeout, book=book),
+            fred=FredProvider(timeout, book=book),
+        )
+        self.providers.update(providers or {})
+        self.provider = provider
+        if provider is not None:
+            self._source(provider)
+
+    def _source(self, name):
+        if name not in self.providers:
+            raise ValueError(f"Unknown or unconfigured provider {name!r}. "
+                             f"Configured providers: {list(self.providers)}")
+        return self.providers[name]
+
+    def _yahoo_source(self):
+        source = self._source("yahoo")
+        if not isinstance(source, YahooProvider):
+            raise DataError("Yahoo proxy configuration requires the built-in Yahoo provider")
+        return source
+
+    @property
+    def yahoo_proxy(self):
+        """The configured Yahoo CORS proxy URL, or None when disabled."""
+        return self._yahoo_source().proxy
+
+    @yahoo_proxy.setter
+    def yahoo_proxy(self, proxy):
+        source = self._yahoo_source()
+        if proxy is not None:
+            _proxy_prefix(proxy)
+        source.proxy = proxy
+
+    def reset_yahoo_proxy(self):
+        """Restore the default proxy on this client's built-in Yahoo provider."""
+        self.yahoo_proxy = default_yahoo_proxy()
+
+    def _provider_name(self, provider, default):
+        if provider is not None:
+            return provider
+        return default if self.provider is None else self.provider
+
+    def _field_method(self, provider, method, default=DEFAULT_MARKET_PROVIDER):
+        name = self._provider_name(provider, default)
+        source = self._source(name)
+        reader = getattr(source, method, None)
+        if reader is None:
+            raise DataError(f"Provider {name!r} does not support {method}()")
+        return reader
+
+    async def field_names(self, symbol, *, provider=None):
+        """Return the field names available for this instrument."""
+        return await self._field_method(provider, "field_names")(symbol.strip())
+
+    async def fields(self, symbol, names=None, *, provider=None):
+        """Read all, selected, or one named field into an ordered dictionary."""
+        return await self._field_method(provider, "fields")(symbol.strip(), names)
+
+    async def price(self, symbol, *, provider=None):
+        """Return latest prices in a DataFrame indexed by Symbol."""
+        symbols = _parse_symbols(symbol)
+        name = self._provider_name(provider, DEFAULT_MARKET_PROVIDER)
+        source = self._source(name)
+        values = [await self._price(source, name, item) for item in symbols]
+        return pd.DataFrame({"Price": values}, index=pd.Index(symbols, name="Symbol"))
+
+    async def snapshot(self, symbols, *, provider=None):
+        """Return a watchlist with price, quote time, daily change, and per-symbol status."""
+        fetch = self._field_method(provider, "snapshot")
+        rows = [["Symbol", "Price", "Time", "Previous Close", "Daily Change", "Status"]]
+        for symbol in _parse_symbols(symbols):
+            try:
+                price, stamp, previous = await fetch(symbol)
+                price, previous = _snapshot_number(price), _snapshot_number(previous)
+                stamp = _utc_time(stamp)
+            except DataError as exc:
+                rows.append([symbol, None, None, None, None, f"Error: {exc}"])
+                continue
+            except (ValueError, TypeError, KeyError, IndexError, OverflowError, OSError):
+                rows.append([symbol, None, None, None, None, "Error: invalid quote or provider settings"])
+                continue
+            change = _snapshot_number(price / previous - 1) if price is not None and previous else None
+            missing = [label for label, value in (
+                ("price", price), ("quote time", stamp), ("previous close", previous or None),
+            ) if value is None]
+            status = f"Unavailable: {', '.join(missing)}" if missing else "OK"
+            rows.append([symbol, price, stamp, previous, change, status])
+        return pd.DataFrame(rows[1:], columns=rows[0])
+
+    async def _price(self, source, name, symbol, *, with_time=False):
+        try:
+            if with_time:
+                price, stamp = await source.price_and_time(symbol)
+            else:
+                price = await source.price(symbol)
+            value = float(price)
+            if not isfinite(value):
+                raise DataError("Price is missing")
+            return (value, stamp) if with_time else value
+        except (DataError, KeyError, ValueError, TypeError) as exc:
+            raise DataError(f"{name} / {symbol}: {exc}") from exc
+
+    async def write_price(self, data, *, target, retrieved_on=None):
+        """Write a price() table, optionally with its retrieval date."""
+        if (not isinstance(data, pd.DataFrame) or data.columns.tolist() != ["Price"]
+                or data.index.name != "Symbol"):
+            raise ValueError("write_price() expects a price() result")
+        quotes = data.itertuples(name=None)
+        if retrieved_on is None:
+            target.value = [["Symbol", "Price"], *map(list, quotes)]
+        else:
+            day = as_date(retrieved_on)
+            target.value = [["Symbol", "Date", "Price"], *(
+                [symbol, day, price] for symbol, price in quotes
+            )]
+        await target.sheet.book.flush()
+
+    async def write_history(self, data, *, target, symbol=None):
+        """Write historical prices with one row per symbol and date."""
+        target.value = _history_rows(data, symbol)
+        await target.sheet.book.flush()
+
+    async def write_info(self, data, *, target):
+        """Write instrument information as a Field/Value table."""
+        target.value = _info_rows(data)
+        await target.sheet.book.flush()
+
+    async def financials(self, symbol, *, statement="income", frequency="annual",
+                         start=None, end=None, fields=None, provider=None):
+        """Retrieve reported financial statement observations."""
+        method = self._field_method(provider, "financials", DEFAULT_SEC_PROVIDER)
+        return await method(symbol, statement=statement, frequency=frequency,
+                            start=start, end=end, fields=fields)
+
+    async def filings(self, symbol, types="all", start=None, end=None, *, provider=None):
+        """Return matching SEC EDGAR filings as a DataFrame, newest first."""
+        method = self._field_method(provider, "filings", DEFAULT_SEC_PROVIDER)
+        rows = await method(symbol, start=start, end=end, types=types)
+        result = pd.DataFrame(rows, columns=FILING_COLUMNS)
+        for column in ("Filing date", "Reporting date"):
+            result[column] = pd.to_datetime(result[column])
+        return result
+
+    async def fred(self, series_ids, start=None, end=None, frequency="native"):
+        """Return FRED series aligned on the union of observation dates."""
+        start = as_date(start) if start is not None else None
+        end = as_date(end) if end is not None else None
+        try:
+            requested = list(dict.fromkeys(item.upper() for item in _parse_symbols(series_ids)))
+        except (TypeError, AttributeError):
+            raise ValueError("Supply FRED series IDs as text") from None
+        source = self._source("fred")
+        frames = [await source.observations(item, start, end, frequency) for item in requested]
+        return pd.concat(frames, axis=1, sort=False).sort_index()
+
+    async def fred_info(self, series_id):
+        """Return the public FRED metadata for one series."""
+        return await self._source("fred").info(series_id)
+
+    async def write_financials(self, data, *, target, transpose=True):
+        """Write a financial statement to Excel, with measures as rows by default."""
+        target.value = data.T if transpose else data
+        await target.sheet.book.flush()
+
+    @staticmethod
+    async def plot(fd, column=None):
+        """Return a Matplotlib figure for a numeric column, grouped by symbol."""
+        return Client._plot_figure(fd, column)
+
+    @staticmethod
+    def _plot_columns(fd, column):
+        if not isinstance(fd, pd.DataFrame):
+            raise ValueError("Supply a DataFrame")
+        if column is not None:
+            if not isinstance(column, str) or not column.strip():
+                raise ValueError("Supply a column name")
+            return [column]
+        if not isinstance(fd.columns, pd.MultiIndex) and "Symbol" not in fd:
+            headers = fd.columns.tolist()
+            if len(headers) > 1 and headers[0] == "Date" and all(
+                isinstance(name, str) and name not in (*FIELDS, "Date") for name in headers[1:]
+            ):
+                return headers[1:]
+            if fd.index.name == "Date" and headers and all(
+                isinstance(name, str) and name not in FIELDS for name in headers
+            ) and "Date" not in fd:
+                return headers
+        if not isinstance(fd.columns, pd.MultiIndex) and "Date" in fd.columns:
+            headers = fd.columns.tolist()
+            if headers.count("Date") == 1:
+                next_column = headers[headers.index("Date") + 1:]
+                if next_column and isinstance(next_column[0], str):
+                    return [next_column[0]]
+            raise ValueError("Specify the column to plot")
+        if isinstance(fd.columns, pd.MultiIndex) and fd.columns.names == ["Field", "Symbol"]:
+            candidates = fd.columns.get_level_values("Field").unique().tolist()
+        else:
+            candidates = [name for name in fd.columns if name not in ("Symbol", "Date")]
+        if fd.index.name == "Date" and candidates and isinstance(candidates[0], str):
+            return [candidates[0]]
+        if "Close" in candidates:
+            return ["Close"]
+        if len(candidates) == 1 and isinstance(candidates[0], str):
+            return [candidates[0]]
+        raise ValueError("Specify the column to plot")
+
+    @staticmethod
+    def _plot_figure(fd, column):
+        columns = Client._plot_columns(fd, column)
+        column = columns[0]
+        multiple = len(columns) > 1
+        if isinstance(fd.columns, pd.MultiIndex):
+            if fd.columns.names != ["Field", "Symbol"] or column not in fd.columns.get_level_values("Field"):
+                raise ValueError(f"Column {column!r} is unavailable")
+            series = ((symbol, fd.index, values) for symbol, values in
+                      fd.xs(column, axis=1, level="Field").items())
+            xlabel = fd.index.name or "Observation"
+            by_symbol = True
+        else:
+            for name in columns:
+                if fd.columns.tolist().count(name) != 1:
+                    raise ValueError(f"Supply exactly one column named {name!r}")
+            by_symbol = "Symbol" in fd
+            categorical = by_symbol and "Date" not in fd and fd["Symbol"].is_unique
+            groups = fd.groupby("Symbol", sort=False) if by_symbol else [(None, fd)]
+            series = ((symbol if by_symbol else name, group["Date"] if "Date" in group else
+                       group["Symbol"] if categorical else
+                       group.index if fd.index.name else range(1, len(group) + 1), group[name])
+                      for symbol, group in groups for name in columns)
+            xlabel = "Date" if "Date" in fd else "Symbol" if categorical else fd.index.name or "Observation"
+
+        try:
+            from matplotlib.figure import Figure
+        except ImportError:
+            raise ImportError("Install matplotlib to use Findatrix plotting") from None
+
+        figure = Figure(figsize=(8, 4.5), layout="constrained")
+        axes = figure.subplots()
+        for symbol, x, values in series:
+            numeric = pd.to_numeric(values, errors="coerce").replace([float("inf"), float("-inf")], float("nan"))
+            present = numeric.notna().to_numpy()
+            if present.any():
+                if multiple:
+                    x, numeric = pd.Index(x)[present], numeric.iloc[present]
+                line, = axes.plot(x, numeric.to_numpy(dtype=float, na_value=float("nan")),
+                                  label=str(symbol) if symbol is not None else column, marker=".")
+                line.set_markersize(line.get_markersize() * 0.36)
+                line.set_linewidth(line.get_linewidth() * 0.6)
+        if not axes.lines:
+            raise ValueError("The selected columns have no numeric values to plot")
+        title = ", ".join(columns)
+        axes.set(xlabel=xlabel, ylabel="Value" if multiple else column, title=title)
+        if by_symbol or multiple:
+            axes.legend()
+        return figure
+
+    @staticmethod
+    async def returns(fd, column, display_name, type="arith", *, _excel_output=False):
+        """Calculate aligned returns from history data without provider requests."""
+        _validate_returns(column, display_name, type)
+        if not isinstance(fd, pd.DataFrame):
+            raise ValueError("Supply a history DataFrame")
+        dtype = object if _excel_output else float
+        if isinstance(fd.columns, pd.MultiIndex):
+            if fd.columns.names != ["Field", "Symbol"] or column not in fd.columns.get_level_values("Field"):
+                raise ValueError(f"Supply history with a {column} field")
+            prices = fd.xs(column, axis=1, level="Field")
+            result = pd.DataFrame({
+                symbol: _return_series(prices[symbol], repeat(symbol), type, excel_output=_excel_output)
+                for symbol in prices
+            }, index=fd.index, dtype=dtype)
+            result.columns = pd.MultiIndex.from_product(
+                [[display_name], prices.columns], names=["Field", "Symbol"],
+            )
+            return result
+        if column not in fd:
+            raise ValueError(f"Supply history with a {column} column")
+        symbols = fd["Symbol"] if "Symbol" in fd else repeat(None)
+        values = _return_series(fd[column], symbols, type, excel_output=_excel_output)
+        return pd.DataFrame({display_name: values}, index=fd.index, dtype=dtype)
+
+    async def history(self, symbol, *, start, end, interval="d", provider=None,
+                      on_error="raise"):
+        """Return history for one or more symbols, with optional per-symbol errors."""
+        if on_error not in ("raise", "collect"):
+            raise ValueError("on_error must be raise or collect")
+        symbols = _parse_symbols(symbol)
+        if any(len(item.split()) != 1 or "," in item for item in symbols):
+            raise ValueError("Supply individual symbols in an iterable")
+        start, end = as_date(start), as_date(end)
+        if start >= end:
+            raise ValueError("start must precede end")
+        if interval not in ("d", "w", "m"):
+            raise ValueError("interval must be d, w or m")
+        name = self._provider_name(provider, DEFAULT_MARKET_PROVIDER)
+        source = self._source(name)
+
+        frames = {}
+        errors = {}
+        for item in symbols:
+            try:
+                frames[item] = await self._history(source, name, item, start, end, interval)
+            except DataError as exc:
+                if on_error == "raise":
+                    raise
+                errors[item] = exc
+
+        if len(symbols) == 1:
+            combined = frames[symbols[0]] if frames else empty_prices()
+        else:
+            columns = pd.MultiIndex.from_product(
+                [FIELDS, list(frames)], names=["Field", "Symbol"]
+            )
+            if frames:
+                combined = pd.concat(frames, axis=1, sort=True).swaplevel(axis=1)
+                combined = combined.reindex(columns=columns).sort_index()
+            else:
+                combined = pd.DataFrame(index=pd.DatetimeIndex([], name="Date"), columns=columns)
+        return (combined, errors) if on_error == "collect" else combined
+
+    async def _history(self, source, name, symbol, start, end, interval):
+        try:
+            frame = await source.history(symbol, start, end)
+            if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.tz is not None:
+                raise DataError("Expected an exchange-local, timezone-naive DatetimeIndex")
+            if frame.index.has_duplicates or frame.index.hasnans:
+                raise DataError("Provider returned duplicate or missing dates")
+            frame = frame.loc[(frame.index >= pd.Timestamp(start)) &
+                              (frame.index < pd.Timestamp(end)), list(FIELDS)].sort_index()
+            frame = frame.apply(pd.to_numeric, errors="raise")
+            frame.index.name = "Date"
+            return aggregate(frame, interval)
+        except (DataError, KeyError, ValueError, TypeError) as exc:
+            raise DataError(f"{name} / {symbol} / [{start}, {end}): {exc}") from exc
