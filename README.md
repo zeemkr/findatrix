@@ -7,6 +7,23 @@ through [xlwings Lite](https://lite.xlwings.org/). Worksheet formulas support
 and [Yahoo Finance](https://finance.yahoo.com/) (testing purpose). The library also supports Microsoft
 365's linked financial data through its workbook client.
 
+## Install
+
+For desktop Python, install Findatrix 0.1.0 from PyPI:
+
+```powershell
+python -m pip install findatrix==0.1.0
+```
+
+In xlwings Lite, add this line to the workbook's `requirements.txt`:
+
+```text
+findatrix==0.1.0
+```
+
+Save the file and restart xlwings Lite to install the package and register the
+`FD.*` worksheet functions. [Findatrix 0.1.0 on PyPI](https://pypi.org/project/findatrix/0.1.0/)
+
 
 Use the async `Client` in xlwings Lite, Pyodide, or an existing event loop.
 `Client(book, provider="excel")` uses Excel, which requires a qualifying Microsoft 365
