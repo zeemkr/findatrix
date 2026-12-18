@@ -18,7 +18,7 @@ python -m pip install findatrix==0.1.0
 In xlwings Lite, add this line to the workbook's `requirements.txt`:
 
 ```text
-findatrix==0.1.0
+findatrix
 ```
 
 Save the file and restart xlwings Lite to install the package and register the

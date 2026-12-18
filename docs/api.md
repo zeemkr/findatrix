@@ -91,7 +91,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 
 Each formula spills a header row. `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` accept a symbol, a delimited string, or a range read top to bottom, one column at a time, starting on the left. Blank cells are skipped and duplicate symbols are removed in first-seen order. `FD.INFO` and `FD.FINANCIALS` take one symbol and accept a reference to a cell containing it.
 
-In Excel for Mac, enter option values as quoted text. Findatrix omits the argument dropdowns on Mac to avoid a registration error.
+In Excel for Windows and Mac, enter option values as quoted text. Findatrix omits custom argument dropdowns in desktop Excel to avoid registration errors.
 
 ```excel
 =FD.INFO(A1)

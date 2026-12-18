@@ -35,15 +35,15 @@ def _load_udfs():
     return importlib.import_module("findatrix.udfs")
 
 
-def _mac_text_options(function):
-    """Register enum arguments as text on Excel for Mac."""
+def _desktop_text_options(function):
+    """Register enum arguments as text in desktop Excel."""
     try:
-        from js import Office
-        is_mac = str(Office.context.platform).casefold() == "mac"
+        Office = importlib.import_module("js").Office
+        use_text_options = str(Office.context.platform).casefold() in ("pc", "mac")
     except (ImportError, AttributeError):
-        is_mac = False
+        use_text_options = False
 
-    if is_mac:
+    if use_text_options:
         for name, annotation in function.__annotations__.items():
             if get_origin(annotation) is Annotated:
                 annotation = get_args(annotation)[0]
@@ -54,28 +54,28 @@ def _mac_text_options(function):
 
 @func(namespace="fd", name="PRICE")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_mac_text_options
+@_desktop_text_options
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = "alpaca"):
     return await _load_udfs().price(symbols, provider)
 
 
 @func(namespace="fd", name="SNAPSHOT")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_mac_text_options
+@_desktop_text_options
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = "alpaca"):
     return await _load_udfs().snapshot(symbols, provider)
 
 
 @func(namespace="fd", name="INFO")
 @arg("symbol", ndim=2)
-@_mac_text_options
+@_desktop_text_options
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = "alpaca"):
     return await _load_udfs().info(symbol, provider)
 
 
 @func(namespace="fd", name="HISTORY")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_mac_text_options
+@_desktop_text_options
 async def history(
     symbols, start, end,
     interval: Annotated[
@@ -90,7 +90,7 @@ async def history(
 @func(namespace="fd", name="FRED")
 @arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
 @arg("frequency", doc="Native frequency or a FRED aggregation code.")
-@_mac_text_options
+@_desktop_text_options
 async def fred(
     series_ids, start=None, end=None,
     frequency: Annotated[
@@ -133,7 +133,7 @@ async def write_filing_links(book: xw.BookAsync, sheet_name: str, address: str, 
 
 @func(namespace="fd", name="FINANCIALS")
 @arg("symbol", ndim=2)
-@_mac_text_options
+@_desktop_text_options
 async def financials(
     symbol,
     statement: Annotated[
@@ -163,7 +163,7 @@ async def financials(
 @arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
 @arg("type", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
-@_mac_text_options
+@_desktop_text_options
 async def filings(symbol, type: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
     return await _load_udfs().filings(symbol, type, start, end, hyperlink, caller=caller)
@@ -174,7 +174,7 @@ async def filings(symbol, type: FilingType = "all", start=None, end=None,
 @arg("column", doc='Choose "Close" or "Adj Close" from the history spill.')
 @arg("display_name", doc="Header for the output column, such as Return close.")
 @arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
-@_mac_text_options
+@_desktop_text_options
 async def returns(fd, column: Annotated[Literal["Close", "Adj Close"], {"tooltips": {
     "Close": "Use the closing price.",
     "Adj Close": "Use the adjusted closing price.",
