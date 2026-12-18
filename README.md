@@ -11,27 +11,6 @@ and [Yahoo Finance](https://finance.yahoo.com/) (testing purpose). The library a
 > Findatrix is in early development. The public API may change between
 > releases before 1.0.0.
 
-## Upgrading to 0.1.2
-
-**Breaking change.** Replace `Client(book, provider="excel")` with the following
-in workbook scripts. Set `stock_cells` and `price_field` on the Excel provider
-if you use linked cells or a localized price label.
-
-```python
-from findatrix import Client
-
-client = Client(provider="excel")
-client.providers["excel"].book = book
-```
-
-Other providers work with `Client()`. Remove any Yahoo `use_webservice()`
-calls. Yahoo Finance, SEC EDGAR and FRED use direct HTTPS in desktop Python
-and a CORS proxy in Pyodide, including xlwings Studio.
-
-Existing worksheet formulas keep their arguments. Only Windows desktop Excel
-shows argument dropdowns. On Mac and Excel for the web, enter option values
-as quoted text. See the [changelog](CHANGELOG.md) for the full list of changes.
-
 ## Install
 
 For desktop Python, install the latest available release from PyPI:
