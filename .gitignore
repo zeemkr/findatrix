@@ -1,0 +1,33 @@
+.gitignore
+
+# Virtual environments and Python caches
+.venv/
+.venv-test/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Build and release output
+patches/
+build/
+dist/
+*.egg-info/
+*.zip
+/findatrix-[0-9]*/
+
+# Local scripts, workbook tests and backups
+*_local.py
+*.xlsx
+docs/excel.md
+backup/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+
+# PyCharm and local tooling
+.idea/
+.run/
+uv.lock
