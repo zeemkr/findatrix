@@ -243,7 +243,7 @@ Get a [free API key](https://www.alphavantage.co/support/api-key/), set `FD_ALPH
 ```excel
 =FD.PRICE("IBM", "alpha_vantage")
 =FD.INFO("IBM", "alpha_vantage")
-=FD.HISTORY("IBM", TODAY()-30, TODAY()+1, "d", "alpha_vantage")
+=FD.HISTORY("IBM", DATE(2026,11,1), DATE(2026,12,1), "d", "alpha_vantage")
 =FD.FINANCIALS("IBM", "income", "annual", , , "alpha_vantage")
 =FD.FINANCIALS("IBM", "cash_flow", "quarterly", DATE(2024,1,1), DATE(2025,1,1), "alpha_vantage")
 ```
