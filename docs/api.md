@@ -128,6 +128,24 @@ Only Windows desktop Excel receives dropdown options and tooltips for supported 
 
 The workbook script calls `Client.snapshot()` and writes its DataFrame directly. Use `SyncClient.snapshot()` in blocking Python. [Snapshot workbook script](../examples/market_snapshot.py)
 
+#### Avoid unnecessary API requests when Excel recalculates
+
+Excel reevaluates volatile functions such as `TODAY()` and `NOW()` and the formulas that depend on them whenever it recalculates. With automatic calculation enabled, editing an unrelated cell can run an `FD.*` formula again even if the date stays the same. Repeated requests can slow down the workbook and use up your API quota.
+
+For November 2026, use fixed dates. `FD.HISTORY` includes the start date and excludes the end date.
+
+```excel
+=FD.HISTORY("AAPL", DATE(2026,11,1), DATE(2026,12,1))
+```
+
+To change the dates without editing the formula, enter November 1, 2026 in `B2` and December 1, 2026 in `C2` as date values. Referencing a cell that contains `=TODAY()` still creates a volatile dependency.
+
+```excel
+=FD.HISTORY("AAPL", B2, C2)
+```
+
+[Microsoft explains how Excel recalculates volatile functions](https://learn.microsoft.com/en-us/office/client-developer/excel/excel-recalculation#volatile-and-non-volatile-functions).
+
 #### FD.RETURN
 
 Use `FD.RETURN(fd, column, display_name, [type])` with the full `FD.HISTORY` spill. If the history formula is in A1, pass `A1#` to include the header and every data row. Choose `"Close"` or `"Adj Close"` from the column dropdown and supply the return column header.
