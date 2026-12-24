@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "findatrix"
-version = "0.1.4"
+version = "0.1.5"
 description = "Financial and economic data for Python, Pyodide, and Excel through xlwings Studio"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,13 +12,12 @@ dependencies = [
     "matplotlib",
     "pandas>=2.2,<4",
     "tzdata",
-    "xlwings>=0.37.16",
 ]
 license = "MIT"
 license-files = ["LICENSE"]
 
 [project.optional-dependencies]
-dev = ["build>=1.2"]
+dev = ["build>=1.2", "xlwings>=0.37.16"]
 
 [project.entry-points.xlwings_lite]
 udfs = "findatrix.udfs"

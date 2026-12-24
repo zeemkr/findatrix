@@ -39,13 +39,13 @@ class Symbol:
             return await self.get_info()
         return self._info.copy()
 
-    async def financials(self, *, statement="income", frequency="annual",
+    async def financials(self, *, statement="income", frequency="a",
                          start=None, end=None, fields=None):
         client = await self._get_client()
         return await client.financials(self.symbol, statement=statement,
                                        frequency=frequency, start=start,
                                        end=end, fields=fields)
 
-    async def history(self, *, start, end, interval="d"):
+    async def history(self, *, start, end, frequency="d"):
         client = await self._get_client()
-        return await client.history(self.symbol, start=start, end=end, interval=interval)
+        return await client.history(self.symbol, start=start, end=end, frequency=frequency)

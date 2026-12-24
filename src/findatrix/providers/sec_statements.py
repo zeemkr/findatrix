@@ -176,7 +176,7 @@ async def read_submissions(fetch, cik):
 async def read_statement_lines(fetch, cik, statement, frequency, start, end):
     """Fetch the current-period column from each original 10-K or 10-Q in range."""
     submissions = (await read_submissions(fetch, cik)).get("filings", {})
-    form = "10-K" if frequency == "annual" else "10-Q"
+    form = "10-K" if frequency == "a" else "10-Q"
     filings = {}
     for day, accession in _filings(submissions.get("recent", {}), form, start, end):
         filings.setdefault(day, accession)

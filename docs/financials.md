@@ -2,11 +2,11 @@
 
 ## SEC EDGAR
 
-SEC EDGAR is the default for `FD.FINANCIALS`. Select income, balance sheet, or cash flow at an annual or quarterly frequency. The standard fields are the default. Use `fields="all"` in Python or `"all"` as the last worksheet argument to retrieve the statement lines from the filing. The worksheet puts measures down the rows and periods across the columns. Python returns one row per period. See the [EDGAR setup and examples](api.md#sec-edgar-setup).
+SEC EDGAR is the default for `FD.FINANCIALS`. Select income, balance sheet, or cash flow with `frequency="a"` (annual, default) or `frequency="q"` (quarterly). The standard fields are the default. Use `fields="all"` in Python or `"all"` as the last worksheet argument to retrieve the statement lines from the filing. The worksheet puts measures down the rows and periods across the columns. Python returns one row per period. See the [EDGAR setup and examples](api.md#sec-edgar-setup).
 
 ## Alpha Vantage
 
-Use `Client(provider="alpha_vantage")` or pass `provider="alpha_vantage"` to `financials()`. Pass a free key as `alpha_vantage_api_key` to either client or set `FD_ALPHA_VANTAGE_API_KEY`. Income statements, balance sheets, and cash flow statements support `"annual"` and `"quarterly"`. The date window is inclusive at the start and exclusive at the end. Each call fetches one symbol and statement.
+Use `Client(provider="alpha_vantage")` or pass `provider="alpha_vantage"` to `financials()`. Pass a free key as `alpha_vantage_api_key` to either client or set `FD_ALPHA_VANTAGE_API_KEY`. Income statements, balance sheets, and cash flow statements support `"a"` and `"q"`. The date window is inclusive at the start and exclusive at the end. Each call fetches one symbol and statement.
 
 The result uses Alpha Vantage field names, such as `totalRevenue` and `netIncome`. Pass those names in `fields` to select columns. Values use the source's reported units. See the [Excel setup](api.md#alpha-vantage-setup) for worksheet formulas.
 
@@ -14,8 +14,8 @@ The result uses Alpha Vantage field names, such as `totalRevenue` and `netIncome
 
 Use `await client.financials("AAPL", statement="balance_sheet", provider="yahoo")`
 or `await symbol.financials(statement="cash_flow")` with a Yahoo-backed `Symbol`.
-`statement` defaults to `"income"`. All three statements support annual and
-quarterly frequencies. Income and cash flow also support trailing figures.
+`statement` defaults to `"income"`. All three statements support `"a"` (annual, default) and
+`"q"` (quarterly). Income and cash flow also support `"ttm"` (trailing twelve months).
 Optional `start` and `end`
 are ISO dates (inclusive and exclusive respectively); the default window is
 approximately six years. Yahoo may return fewer periods. Optional `fields`

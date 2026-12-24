@@ -30,9 +30,9 @@ class SyncClient:
         """Return a watchlist with market prices and per-symbol status."""
         return _run(self._client.snapshot, symbols, provider=provider)
 
-    def history(self, symbol, *, start, end, interval="d", provider=None, on_error="raise"):
+    def history(self, symbol, *, start, end, frequency="d", provider=None, on_error="raise"):
         """Return historical prices for the requested date range."""
-        return _run(self._client.history, symbol, start=start, end=end, interval=interval,
+        return _run(self._client.history, symbol, start=start, end=end, frequency=frequency,
                     provider=provider, on_error=on_error)
 
     def fields(self, symbol, names=None, *, provider=None):
@@ -51,7 +51,7 @@ class SyncClient:
         """Return a Matplotlib figure for a numeric column, grouped by symbol."""
         return _run(self._client.plot, fd, column)
 
-    def financials(self, symbol, *, statement="income", frequency="annual",
+    def financials(self, symbol, *, statement="income", frequency="a",
                    start=None, end=None, fields=None, provider=None):
         """Return financial statement observations with one row per date."""
         return _run(self._client.financials, symbol, statement=statement, frequency=frequency,

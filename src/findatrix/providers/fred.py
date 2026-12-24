@@ -10,7 +10,7 @@ from urllib.parse import urlencode, urlsplit
 
 import pandas as pd
 
-from .base import DataError
+from .base import DataError, check_history_start
 from .cors_proxy import configured_proxy, cors_dev_headers
 from .direct_http import get_text
 
@@ -118,7 +118,7 @@ class FredProvider:
             host, path = _proxy_target(path)
             headers.update(cors_dev_headers(host, self.cors_dev_key))
         else:
-            headers.update({"User-Agent": "Findatrix (FRED client)", "Connection": "close"})
+            headers["Connection"] = "close"
         return await get_text(host, path, self.timeout, provider="FRED", headers=headers)
 
     async def info(self, series_id):
@@ -131,6 +131,16 @@ class FredProvider:
         if fields.get("Series ID") != series_id or not fields.get("Title"):
             raise DataError(f"No FRED metadata table for {series_id}")
         return pd.DataFrame(table.rows, columns=["Field", "Value"])
+
+    async def _history_start(self, series_id):
+        # A failed optional lookup cannot establish why the CSV was empty.
+        try:
+            info = await self.info(series_id)
+            span = dict(info.itertuples(index=False, name=None)).get("Date Range", "")
+            first, last = map(date.fromisoformat, span.split(" to "))
+        except (DataError, ValueError):
+            return None
+        return first if first <= last else None
 
     async def observations(self, series_id, start, end, frequency):
         series_id = _series_id(series_id)
@@ -148,7 +158,16 @@ class FredProvider:
             params["coed"] = (end - timedelta(days=1)).isoformat()
         if frequency != "native":
             params.update(fq=FREQUENCIES[frequency], fam="avg")
-        raw = await self._get(f"/graph/fredgraph.csv?{urlencode(params)}", "text/csv")
+        try:
+            raw = await self._get(f"/graph/fredgraph.csv?{urlencode(params)}", "text/csv")
+        except DataError as exc:
+            # FRED can return 404 for a weekend-only range. Verify with the
+            # unbounded series and apply the original date filters below.
+            if str(exc) != "FRED returned HTTP 404" or (start is None and end is None):
+                raise
+            params.pop("cosd", None)
+            params.pop("coed", None)
+            raw = await self._get(f"/graph/fredgraph.csv?{urlencode(params)}", "text/csv")
         try:
             frame = pd.read_csv(StringIO(raw), dtype=str, na_values=["."])
             if (len(frame.columns) != 2 or frame.columns[0].lower() not in ("date", "observation_date")
@@ -165,4 +184,8 @@ class FredProvider:
             result = result[result.index >= pd.Timestamp(start)]
         if end is not None:
             result = result[result.index < pd.Timestamp(end)]
+            if result.empty:
+                earliest = await self._history_start(series_id)
+                if earliest is not None:
+                    check_history_start("FRED", series_id, end, earliest)
         return result

@@ -46,6 +46,14 @@ Alpaca and Alpha Vantage use direct HTTPS in both environments.
 
 ### Python retrieval methods
 
+Use the same `frequency` codes in Excel, `Client` and `SyncClient`.
+
+| Function | Default | Supported frequencies |
+| --- | --- | --- |
+| `history` | `d` | `d` daily, `w` weekly, `m` monthly |
+| `fred` | `native` | Native series frequency, `d`, `w`, `bw` biweekly, `m`, `q` quarterly, `sa` semiannual, `a` annual and [weekday-specific codes](#fdfred) |
+| `financials` | `a` | `a` annual, `q` quarterly, `ttm` trailing twelve months (Yahoo income and cash flow only) |
+
 The methods below are available on both clients. See the [provider compatibility table](provider-compatibility.md). Both clients also support local return calculations with `returns()`.
 
 | Method | Arguments | Result |
@@ -54,8 +62,8 @@ The methods below are available on both clients. See the [provider compatibility
 | `field_names(symbol, *, provider=None)` | One symbol. | List of available field names. |
 | `price(symbol, *, provider=None)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
 | `snapshot(symbols, *, provider=None)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
-| `history(symbol, *, start, end, interval="d", provider=None, on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `Adj Close` contains only missing values. |
-| `financials(symbol, *, statement="income", frequency="annual", start=None, end=None, fields=None, provider=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
+| `history(symbol, *, start, end, frequency="d", provider=None, on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `Adj Close` contains only missing values. |
+| `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None, provider=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
 | `filings(symbol, types="all", start=None, end=None, *, provider=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
 | `fred(series_ids, start=None, end=None, frequency="native")` | One or more FRED series IDs and optional date bounds and frequency. | DataFrame aligned on the union of observation dates, with one column per series ID. |
 | `fred_info(series_id)` | One FRED series ID. | Field / Value DataFrame from the public Table Data page. |
@@ -104,7 +112,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 | `FD.INFO(symbol, [provider])` | `Field`, `Value` |
 | `FD.PRICE(symbols, [provider])` | `Symbol`, `Time`, `Price` |
 | `FD.SNAPSHOT(symbols, [provider])` | `Symbol`, `Price`, `Time`, `Previous Close`, `Daily Change`, `Status` |
-| `FD.HISTORY(symbols, start, end, [interval], [provider])` | `Symbol`, `Date`, `Open`, `High`, `Low`, `Close`, `Adj Close`, `Volume` |
+| `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Open`, `High`, `Low`, `Close`, `Adj Close`, `Volume` |
 | `FD.FINANCIALS(symbol, [statement], [frequency], [start], [end], [provider], [fields])` | `Measure`, then one column per reporting date |
 | `FD.FILINGS(symbol, [type], [start], [end], [hyperlink])` | `Form type`, `Form description`, `Filing date`, `Reporting date`, `Filing URL` |
 
@@ -119,7 +127,7 @@ Only Windows desktop Excel receives dropdown options and tooltips for supported 
 =FD.PRICE(A1:A10, "yahoo")
 =FD.SNAPSHOT(A1:A10)
 =FD.HISTORY("AAPL, MSFT", "2024-01-01", "2024-02-01")
-=FD.FINANCIALS("AAPL", "balance_sheet", "quarterly")
+=FD.FINANCIALS("AAPL", "balance_sheet", "q")
 ```
 
 `FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. Windows desktop Excel lists the supported choices in each formula's `provider` argument. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
@@ -189,9 +197,13 @@ Use `FD.FRED(series_ids, [start], [end], [frequency])` to download observations 
 =FD.FRED("DGS10",DATE(2025,1,1),DATE(2025,4,1),"m")
 ```
 
+When a series returns no rows and you specify an end date, Findatrix checks the series' **Date Range** on FRED's public metadata page. If the exclusive end date is on or before the first observation date, Findatrix raises a `DataError` naming the series and its start date. For example, DGS10 starts on January 2, 1962, so use an end date of January 3 or later to include that observation. In a multi-series request, a confirmed out-of-range series raises the error for the whole request.
+
+An empty weekend, holiday or gap within the series stays empty. If FRED returns HTTP 404 for a date-limited CSV request, Findatrix retries once without date limits and filters the response locally. A failed retry still raises an error. If metadata is unavailable or the start date cannot be verified, Findatrix preserves the empty result. Rows with missing values still count as observations and appear with blank values in Excel.
+
 If the multi-series FRED formula starts in A1, use `=FD.PLOT(A1#)` to plot both series or `=FD.PLOT(A1#,"DGS10")` to select one.
 
-The frequency dropdown defaults to `native`. The dropdown inserts the short code, and its tooltip shows the full name. Weekly and biweekly weekday options are ordered Monday through Sunday where available. Existing formulas can still pass the short code, such as `"a"` for annual. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
+The default is `native`. On Windows desktop Excel, the dropdown inserts the short code and its tooltip shows the full name. Weekly periods end on Friday by default (`w`). For Monday through Sunday, use `wem`, `wetu`, `wew`, `weth`, `wef`, `wesa` or `wesu`, respectively. Biweekly periods end on Wednesday (`bw` or `bwew`) or Monday (`bwem`). Use `"a"` for annual observations. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
 
 Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 
@@ -262,8 +274,8 @@ Get a [free API key](https://www.alphavantage.co/support/api-key/), set `FD_ALPH
 =FD.PRICE("IBM", "alpha_vantage")
 =FD.INFO("IBM", "alpha_vantage")
 =FD.HISTORY("IBM", DATE(2026,11,1), DATE(2026,12,1), "d", "alpha_vantage")
-=FD.FINANCIALS("IBM", "income", "annual", , , "alpha_vantage")
-=FD.FINANCIALS("IBM", "cash_flow", "quarterly", DATE(2024,1,1), DATE(2025,1,1), "alpha_vantage")
+=FD.FINANCIALS("IBM", "income", "a", , , "alpha_vantage")
+=FD.FINANCIALS("IBM", "cash_flow", "q", DATE(2024,1,1), DATE(2025,1,1), "alpha_vantage")
 ```
 
 Alpha Vantage supports annual and quarterly statements. The first column contains Alpha Vantage's own measure names, such as `totalRevenue`. Reporting dates appear across the top, and missing values appear blank. Each formula evaluation makes one request against the free limit of 25 requests per day. [Alpha Vantage API documentation](https://www.alphavantage.co/documentation/#fundamentals)
@@ -278,6 +290,8 @@ Use your paid key in `FD_ALPHA_VANTAGE_API_KEY`. In xlwings Studio, add either o
 |---|---|
 | `FD_ALPHA_VANTAGE_REQUESTS_PER_MINUTE` | The positive integer request limit for your plan. Findatrix spaces requests evenly at that rate. |
 | `FD_ALPHA_VANTAGE_PREMIUM_DATA` | Set to `true` to use full daily history with `Adj Close` and Company Overview fields in `FD.INFO`. |
+
+Alpha Vantage compact history covers up to the [latest 100 trading days](https://www.alphavantage.co/documentation/#daily). If the exclusive end date is on or before the earliest trading date returned for the symbol, Findatrix raises a `DataError` with that earliest date. A partially overlapping range returns the available rows. For example, if history starts on January 2, use an end date of January 3 or later to include January 2. The same date check applies to full adjusted history.
 
 The settings are independent. An unset request limit uses the 1.1-second default. An unset premium-data setting uses compact daily history and quote fields. `FD.PRICE` remains end-of-day. Alpha Vantage controls the key's endpoint entitlements and quotas. [Alpha Vantage premium plans](https://www.alphavantage.co/premium/)
 
@@ -341,8 +355,8 @@ SEC EDGAR requires no API key. It supplies common USD measures from standard US-
 
 ```excel
 =FD.INFO("AAPL", "edgar")
-=FD.FINANCIALS("AAPL", "income", "annual", , , "edgar")
-=FD.FINANCIALS("CIK0000320193", "balance_sheet", "quarterly", , , "edgar")
+=FD.FINANCIALS("AAPL", "income", "a", , , "edgar")
+=FD.FINANCIALS("CIK0000320193", "balance_sheet", "q", , , "edgar")
 ```
 
 `FD.INFO` returns the legal name, CIK, tickers, exchanges, SIC code and description, filer category, fiscal year-end, state of incorporation, website where reported, and the latest filing reference. It shares the SEC Submissions cache with `FD.FINANCIALS` in all-fields mode. Desktop Python exposes the same information through `Client.fields()`, `SyncClient.fields()`, and `field_names()`.
@@ -354,7 +368,7 @@ Findatrix shares a Company Facts download across statements for the same CIK and
 For **as-filed numeric line items**, pass `"all"` as the final worksheet argument. The default mode continues to use the curated Company Facts measures.
 
 ```excel
-=FD.FINANCIALS("AAPL", "income", "annual", "2025-01-01", "2026-01-01", "edgar", "all")
+=FD.FINANCIALS("AAPL", "income", "a", "2025-01-01", "2026-01-01", "edgar", "all")
 ```
 
 All mode reads the current-period column of the requested primary statement rendered by EDGAR for each original 10-K (annual) or 10-Q (quarterly) in the date window. It includes company-specific lines where displayed and preserves the labels, values, and scale as shown. The Excel result adds a **Reported units and period** row. Quarterly cash flows can be year-to-date, and unreported values stay blank. Start with a short date range since each filing requires its own report downloads.
@@ -435,6 +449,10 @@ closing_prices = history["Close"]
 
 The daily `Date` index represents exchange-local trading dates without a time zone. The start date is inclusive and the end date is exclusive. The fields are Open, High, Low, Close, Adj Close, and Volume. Missing adjusted prices stay missing. Volume uses the provider's units. One unique symbol returns flat columns. Multiple unique symbols return `(Field, Symbol)` columns aligned on the union of dates, with symbols in first-seen order.
 
+If the entire request precedes a known history start date, Findatrix raises a `DataError` naming the symbol and earliest date. Alpha Vantage supplies a daily series with a known window. Yahoo Finance can supply a first-trade date, which Findatrix reads in the exchange time zone. A range that overlaps available history returns the matching rows.
+
+Alpaca bars and Excel STOCKHISTORY cover only the requested range. Findatrix cannot infer the start of a symbol's history from those rows or from an empty response. An empty result for a weekend or holiday stays empty. Explicit provider errors, including Excel formula errors, still propagate.
+
 By default, the first failure raises. With `on_error="collect"`, `history()` continues after a symbol raises `DataError` and returns the data alongside a dictionary of exceptions keyed by failed symbol. Invalid arguments still raise. If every symbol fails, the DataFrame has an empty `Date` index. A single-symbol request keeps its flat field columns, and a multi-symbol request has empty `(Field, Symbol)` columns.
 
 ```python
@@ -469,7 +487,7 @@ Pass `retrieved_on` as a Python date or ISO date string to export quotes as `Sym
 ```python
 income = await client.financials("AAPL", provider="yahoo")
 balance_sheet = await client.financials(
-    "AAPL", statement="balance_sheet", frequency="quarterly", provider="yahoo"
+    "AAPL", statement="balance_sheet", frequency="q", provider="yahoo"
 )
 cash_flows = {
     symbol: await client.financials(symbol, statement="cash_flow", provider="yahoo")
@@ -581,7 +599,7 @@ on the instrument. Field-level Excel errors are retained in the snapshot.
 
 With `provider="yahoo"`, the same interface returns Yahoo chart metadata.
 Both built-in providers require a running Excel host. `Symbol.history()` takes
-the same dates and interval as `Client.history()` and uses the bound symbol.
+the same dates and frequency as `Client.history()` and uses the bound symbol.
 
 Excel ticker information resolves bare symbols using STOCKHISTORY in a temporary
 cell. It reads the default listing identifier when Excel returns a qualified

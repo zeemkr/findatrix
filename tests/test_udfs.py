@@ -32,12 +32,16 @@ class DropdownTests(TestCase):
                         args = functions["history"].__annotations__
                         if platform == "PC":
                             self.assertEqual(get_args(args["provider"]), ("alpaca", "alpha_vantage", "yahoo"))
-                            codes, metadata = get_args(args["interval"])
+                            codes, metadata = get_args(args["frequency"])
                             self.assertEqual(get_args(codes), ("d", "w", "m"))
                             self.assertEqual(metadata["tooltips"]["d"], "Daily")
+                            codes, metadata = get_args(functions["financials"].__annotations__["frequency"])
+                            self.assertEqual(get_args(codes), ("a", "q", "ttm"))
+                            self.assertIn("Trailing twelve months", metadata["tooltips"]["ttm"])
                         else:
                             self.assertIs(args["provider"], str)
-                            self.assertIs(args["interval"], str)
+                            self.assertIs(args["frequency"], str)
+                            self.assertIs(functions["financials"].__annotations__["frequency"], str)
                         self.assertIs(functions["filings"].__annotations__["hyperlink"], bool)
 
 
@@ -69,6 +73,41 @@ class FredTests(TestCase):
         with self.assertRaisesRegex(ValueError, "Leave the cell"):
             asyncio.run(udfs._write_fred_search_links(book, event))
         book.flush.assert_awaited_once()
+
+    def test_fred_empty_history_checks_series_start(self):
+        csv = "observation_date,DGS10\n"
+        page = """<table aria-label="Metadata - DGS10">
+        <tr><th>Title</th><td>10-Year Treasury</td></tr>
+        <tr><th>Series ID</th><td>DGS10</td></tr>
+        <tr><th>Date Range</th><td>1962-01-02 to 2026-12-22</td></tr></table>"""
+        client = SyncClient()
+        for end in ("1951-01-01", "1962-01-02"):
+            with self.subTest(end=end), patch.object(fred, "get_text", side_effect=[csv, page]):
+                with self.assertRaisesRegex(DataError, "FRED history for DGS10 starts on 1962-01-02"):
+                    client.fred("DGS10", start="1950-01-01", end=end)
+        for metadata in (page, page.replace("Date Range", "Other"),
+                         page.replace("1962-01-02", "unknown"), DataError("unavailable")):
+            with patch.object(fred, "get_text", side_effect=[csv, metadata]):
+                result = client.fred("DGS10", start="2025-01-04", end="2025-01-06")
+                self.assertTrue(result.empty)
+
+    def test_fred_bounded_404_retries_and_filters(self):
+        missing = DataError("FRED returned HTTP 404")
+        csv = "observation_date,DGS10\n2025-01-03,4.5\n2025-01-06,4.6\n"
+        with patch.object(fred, "get_text", side_effect=[missing, csv, missing]) as fetch:
+            frame = SyncClient().fred("DGS10", start="2025-01-04", end="2025-01-06")
+            self.assertTrue(frame.empty)
+            self.assertEqual(fetch.await_args_list[1].args[1], "/graph/fredgraph.csv?id=DGS10")
+        with patch.object(fred, "get_text", side_effect=missing), self.assertRaisesRegex(DataError, "404"):
+            SyncClient().fred("INVALID", end="2025-01-06")
+
+    def test_fred_skips_metadata_without_end_or_with_observation_rows(self):
+        for csv, end in (("observation_date,DGS10\n", None),
+                         ("observation_date,DGS10\n2025-01-01,.\n", "2025-01-02")):
+            with patch.object(fred, "get_text", AsyncMock(return_value=csv)) as fetch:
+                frame = SyncClient().fred("DGS10", start="2025-01-01", end=end)
+                fetch.assert_awaited_once()
+                self.assertEqual(len(frame), int(end is not None))
 
     def test_fred_info_uses_public_metadata_table_in_both_clients(self):
         page = """<table aria-label="metadata - 10-Year Treasury Constant Maturity Rate">
@@ -538,7 +577,7 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             return report
 
         options = {"start": "2024-01-01", "end": "2025-01-01",
-                   "frequency": "quarterly", "fields": "all"}
+                   "frequency": "q", "fields": "all"}
         env = {"FD_EDGAR_USER_AGENT": "Test Organization test@example.com",
                "FD_EDGAR_PROXY": "https://proxy.example/"}
         with patch.dict("os.environ", env), patch.object(
@@ -629,9 +668,9 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
                     ("AAPL", "income"), ("CIK0000320193", "balance_sheet"), ("AAPL", "cash_flow"),
                 ]
             ))
-            quarterly = await udfs.financials("AAPL", "income", "quarterly",
+            quarterly = await udfs.financials("AAPL", "income", "q",
                                              "2024-01-01", "2025-01-01", "edgar")
-            quarterly_cash = await udfs.financials("AAPL", "cash_flow", "quarterly",
+            quarterly_cash = await udfs.financials("AAPL", "cash_flow", "q",
                                                   "2024-01-01", "2025-01-01", "edgar")
         self.assertEqual(len(calls), 2)
         self.assertIn(("proxy.example", "/sec/" + sec_edgar.FACTS_URL + "0000320193.json"), calls)
@@ -645,6 +684,25 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
 
 
 class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
+    async def test_history_before_available_dates(self):
+        payload = {"Time Series (Daily)": {
+            "2026-01-05": {"4. close": "12"},
+            "2026-01-02": {"4. close": "10"},
+        }}
+        with patch.object(alpha_vantage.AlphaVantageProvider, "_query", return_value=payload):
+            for premium in (False, True):
+                client = Client(provider="alpha_vantage", alpha_vantage_premium_data=premium)
+                for end in ("2025-12-31", "2026-01-02"):
+                    with self.subTest(premium=premium, end=end), self.assertRaisesRegex(
+                        DataError, "Alpha Vantage history for AAPL starts on 2026-01-02"
+                    ) as error:
+                        await client.history("AAPL", start="2025-12-01", end=end)
+                    self.assertEqual("100 trading days" in str(error.exception), not premium)
+                overlap = await client.history("AAPL", start="2025-12-01", end="2026-01-03")
+                self.assertEqual(overlap["Close"].tolist(), [10])
+                weekend = await client.history("AAPL", start="2026-01-03", end="2026-01-05")
+                self.assertTrue(weekend.empty)
+
     async def test_premium_excel_settings_and_client_overrides(self):
         adjusted = {"Time Series (Daily)": {
             "2020-01-02": {"1. open": "10", "2. high": "14", "3. low": "9",
@@ -701,10 +759,10 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
         with patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "test-key"}), patch.object(
             alpha_vantage, "get_json", AsyncMock(return_value=reports)
         ) as fetch:
-            result = await udfs.financials("ibm", "income", "quarterly", 45292, "2024-06-30",
+            result = await udfs.financials("ibm", "income", "q", 45292, "2024-06-30",
                                            provider="alpha_vantage")
-            with self.assertRaisesRegex(ValueError, "annual or quarterly"):
-                await Client(provider="alpha_vantage").financials("IBM", frequency="trailing")
+            with self.assertRaisesRegex(ValueError, "a or q"):
+                await Client(provider="alpha_vantage").financials("IBM", frequency="ttm")
         host, path, _ = fetch.await_args.args
         self.assertEqual(host, "www.alphavantage.co")
         self.assertEqual(parse_qs(urlsplit(path).query), {

@@ -12,7 +12,7 @@ async def financial_statements(book: xw.BookAsync):
 
     income = await client.financials("AAPL", provider="yahoo")
     balance_sheet = await client.financials(
-        "AAPL", statement="balance_sheet", frequency="quarterly", provider="yahoo"
+        "AAPL", statement="balance_sheet", frequency="q", provider="yahoo"
     )
     cash_flows = {
         symbol: await client.financials(symbol, statement="cash_flow", provider="yahoo")

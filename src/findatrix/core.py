@@ -120,11 +120,11 @@ def _return_series(prices, symbols, type, *, excel_output=False):
             for value in results]
 
 
-def aggregate(frame, interval):
-    if frame.empty or interval == "d":
+def aggregate(frame, frequency):
+    if frame.empty or frequency == "d":
         return frame
     # Calendar weeks include weekend-traded assets.
-    period = "W-SUN" if interval == "w" else "M"
+    period = "W-SUN" if frequency == "w" else "M"
     groups = frame.groupby(frame.index.to_period(period), sort=True)
     result = groups.agg({"Open": lambda s: s.iloc[0], "High": "max", "Low": "min", "Close": lambda s: s.iloc[-1],
                          "Adj Close": lambda s: s.iloc[-1], "Volume": lambda s: s.sum(min_count=1)})
@@ -284,7 +284,7 @@ class Client:
         target.value = _info_rows(data)
         await target.sheet.book.flush()
 
-    async def financials(self, symbol, *, statement="income", frequency="annual",
+    async def financials(self, symbol, *, statement="income", frequency="a",
                          start=None, end=None, fields=None, provider=None):
         """Retrieve reported financial statement observations."""
         method = self._field_method(provider, "financials", DEFAULT_SEC_PROVIDER)
@@ -438,7 +438,7 @@ class Client:
         values = _return_series(fd[column], symbols, type, excel_output=_excel_output)
         return pd.DataFrame({display_name: values}, index=fd.index, dtype=dtype)
 
-    async def history(self, symbol, *, start, end, interval="d", provider=None,
+    async def history(self, symbol, *, start, end, frequency="d", provider=None,
                       on_error="raise"):
         """Return history for one or more symbols, with optional per-symbol errors."""
         if on_error not in ("raise", "collect"):
@@ -449,8 +449,8 @@ class Client:
         start, end = as_date(start), as_date(end)
         if start >= end:
             raise ValueError("start must precede end")
-        if interval not in ("d", "w", "m"):
-            raise ValueError("interval must be d, w or m")
+        if frequency not in ("d", "w", "m"):
+            raise ValueError("frequency must be d, w or m")
         name = self._provider_name(provider, DEFAULT_MARKET_PROVIDER)
         source = self._source(name)
 
@@ -458,7 +458,7 @@ class Client:
         errors = {}
         for item in symbols:
             try:
-                frames[item] = await self._history(source, name, item, start, end, interval)
+                frames[item] = await self._history(source, name, item, start, end, frequency)
             except DataError as exc:
                 if on_error == "raise":
                     raise
@@ -477,7 +477,7 @@ class Client:
                 combined = pd.DataFrame(index=pd.DatetimeIndex([], name="Date"), columns=columns)
         return (combined, errors) if on_error == "collect" else combined
 
-    async def _history(self, source, name, symbol, start, end, interval):
+    async def _history(self, source, name, symbol, start, end, frequency):
         try:
             frame = await source.history(symbol, start, end)
             if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.tz is not None:
@@ -488,6 +488,6 @@ class Client:
                               (frame.index < pd.Timestamp(end)), list(FIELDS)].sort_index()
             frame = frame.apply(pd.to_numeric, errors="raise")
             frame.index.name = "Date"
-            return aggregate(frame, interval)
+            return aggregate(frame, frequency)
         except (DataError, KeyError, ValueError, TypeError) as exc:
             raise DataError(f"{name} / {symbol} / [{start}, {end}): {exc}") from exc

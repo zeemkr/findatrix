@@ -123,7 +123,7 @@ async def _cached_json(key, timeout, ttl, user_agent, cors_dev_key=None):
 
 def _period_values(facts, tags, unit, start, end, frequency, *, snapshot=False):
     values = {}
-    annual = frequency == "annual"
+    annual = frequency == "a"
     for priority, tag in enumerate(tags):
         for fact in facts.get(tag, {}).get("units", {}).get(unit, ()):
             try:
@@ -213,12 +213,12 @@ class SecEdgarProvider:
         info["latestFiling"] = latest or None
         return info if names is None else {name: info.get(name) for name in names}
 
-    async def financials(self, symbol, *, statement="income", frequency="annual",
+    async def financials(self, symbol, *, statement="income", frequency="a",
                          start=None, end=None, fields=None):
         if statement not in MEASURES:
             raise ValueError("statement must be income, balance_sheet or cash_flow")
-        if frequency not in ("annual", "quarterly"):
-            raise ValueError("SEC EDGAR frequency must be annual or quarterly")
+        if frequency not in ("a", "q"):
+            raise ValueError("SEC EDGAR frequency must be a or q")
         start, end = statement_dates(start, end)
         selected = MEASURES[statement]
         all_fields = isinstance(fields, str) and fields == "all"
@@ -242,9 +242,9 @@ class SecEdgarProvider:
                        *MEASURES["cash_flow"]["OperatingCashFlow"])
             dates = set()
             for tag in anchors:
-                dates.update(_period_values(facts, (tag,), "USD", start, end, "annual"))
-                if frequency == "quarterly":
-                    dates.update(_period_values(facts, (tag,), "USD", start, end, "quarterly"))
+                dates.update(_period_values(facts, (tag,), "USD", start, end, "a"))
+                if frequency == "q":
+                    dates.update(_period_values(facts, (tag,), "USD", start, end, "q"))
         columns = {}
         for name in dict.fromkeys(names):
             unit = "USD/shares" if name in ("BasicEPS", "DilutedEPS") else "USD"

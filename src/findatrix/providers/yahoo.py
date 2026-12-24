@@ -6,7 +6,7 @@ from urllib.parse import quote, urlencode
 import pandas as pd
 
 from .yahoo_transport import DEFAULT_YAHOO_PROXY, yahoo_transport
-from .base import DataError, empty_prices
+from .base import DataError, check_history_start, empty_prices
 
 DAY = timedelta(days=1)
 EPOCH = date(1970, 1, 1)
@@ -22,12 +22,29 @@ def chart_url(symbol, start, end):
     return f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol, safe='')}?{params}"
 
 
-def parse_chart(raw, start, end):
+def _first_trade_date(meta):
+    if not isinstance(meta, dict):
+        return None
+    stamp = meta.get("firstTradeDate")
+    zone = meta.get("exchangeTimezoneName")
+    if type(stamp) not in (int, float) or not isinstance(zone, str) or not zone:
+        return None
+    try:
+        return pd.Timestamp(stamp, unit="s", tz="UTC").tz_convert(zone).date()
+    except (KeyError, ValueError, OverflowError, TypeError):
+        return None
+
+
+def parse_chart(raw, start, end, *, symbol=None, request_end=None):
     try:
         chart = json.loads(raw)["chart"]
         if chart.get("error"):
             raise DataError(f"Yahoo: {chart['error']}")
         result = chart["result"][0]
+        # Chart requests are padded and chunked. Only the full request end matters.
+        earliest = _first_trade_date(result.get("meta"))
+        if earliest is not None and symbol is not None:
+            check_history_start("Yahoo Finance", symbol, request_end or end, earliest)
         stamps = result.get("timestamp")
         if not stamps:
             return empty_prices()
@@ -116,7 +133,7 @@ class YahooProvider:
                 stop = min(start + self.chunk_days * DAY, end)
                 url = chart_url(symbol, start, stop)
                 raw = await fetch(url)
-                chunks.append(parse_chart(raw, start, stop))
+                chunks.append(parse_chart(raw, start, stop, symbol=symbol, request_end=end))
                 start = stop
         populated = [frame for frame in chunks if not frame.empty]
         return pd.concat(populated) if populated else empty_prices()

@@ -31,6 +31,37 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.sheet = self.book.sheets.add.return_value
         self.client = Client(provider="excel", chunk_days=2, providers={"excel": ExcelProvider(self.book)})
 
+    async def test_yahoo_first_trade_uses_exchange_date_and_full_request(self):
+        def response(dates):
+            payload = json.loads(chart(dates, "Asia/Tokyo"))
+            meta = payload["chart"]["result"][0]["meta"]
+            meta["firstTradeDate"] = int(pd.Timestamp("2024-01-03 23:30", tz="UTC").timestamp())
+            return json.dumps(payload)
+
+        with patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
+                   return_value=response([])) as fetch:
+            with self.assertRaisesRegex(DataError, "Yahoo Finance history for ABC starts on 2024-01-04"):
+                await self.client.history("ABC", provider="yahoo", start="2024-01-01", end="2024-01-04")
+            fetch.side_effect = [response([]), response(["2024-01-04 01:00"])]
+            frame = await self.client.history("ABC", provider="yahoo", start="2024-01-01", end="2024-01-05")
+            self.assertEqual(frame.index.tolist(), [pd.Timestamp("2024-01-04")])
+
+    async def test_history_preserves_nontrading_dates(self):
+        # The next trading day may be present in Yahoo's padded response.
+        with patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
+                   return_value=chart(["2024-01-02 15:30"])), patch(
+            "findatrix.providers.alpaca.AlpacaProvider._bars", return_value=[]
+        ):
+            for provider in ("yahoo", "alpaca"):
+                frame = await self.client.history("ABC", provider=provider,
+                                                  start="2024-01-01", end="2024-01-02")
+                self.assertTrue(frame.empty)
+        with patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
+                   return_value=chart([])):
+            frame = await self.client.history("ABC", provider="yahoo",
+                                              start="2024-01-06", end="2024-01-08")
+            self.assertTrue(frame.empty)
+
     async def test_yahoo_chunks_and_timezone(self):
         raw = chart(["2024-01-01 15:30", "2024-01-02 15:30", "2024-01-03 15:30"],
                     "Asia/Tokyo")
@@ -206,26 +237,26 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
             await self.client.history("A", on_error="ignore", **self.bounds)
 
     async def test_weekly_ohlcv(self):
-        frame = await self.client.history("A", interval="w", **self.bounds)
+        frame = await self.client.history("A", frequency="w", **self.bounds)
         self.assertEqual(list(frame.index.day), [29, 5])
         self.assertEqual(list(frame.iloc[0][["Open", "High", "Low", "Close", "Volume"]]),
                          [10, 13, 9, 12, 200])
         self.assertTrue(frame["Adj Close"].isna().all())
 
     async def test_monthly_and_empty(self):
-        frame = await self.client.history("A", interval="m", **self.bounds)
+        frame = await self.client.history("A", frequency="m", **self.bounds)
         self.assertEqual(list(frame.index.day), [1, 1])
         self.assertEqual(list(frame.Volume), [100, 200])
         empty = await self.client.history("EMPTY", **self.bounds)
         self.assertEqual(empty.shape, (0, 6))
 
-    async def test_history_rejects_legacy_intervals(self):
-        for interval in ("wk", "mo", "1d", "1wk", "1mo"):
-            with self.subTest(interval=interval), self.assertRaisesRegex(ValueError, "interval must be d, w or m"):
-                await self.client.history("A", interval=interval, **self.bounds)
+    async def test_history_rejects_unsupported_frequencies(self):
+        for frequency in ("wk", "mo", "1d", "1wk", "1mo"):
+            with self.subTest(frequency=frequency), self.assertRaisesRegex(ValueError, "frequency must be d, w or m"):
+                await self.client.history("A", frequency=frequency, **self.bounds)
 
     async def test_validation(self):
-        for kwargs in ({"interval": "1h"}, {"provider": "missing"}, {"end": "2024-01-01"}):
+        for kwargs in ({"frequency": "1h"}, {"provider": "missing"}, {"end": "2024-01-01"}):
             with self.assertRaises(ValueError):
                 await self.client.history("A", **(self.bounds | kwargs))
 

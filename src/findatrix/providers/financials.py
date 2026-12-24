@@ -33,7 +33,7 @@ STATEMENTS = {
         'EndCashPosition',
     ),
 }
-FREQUENCIES = {'annual', 'quarterly', 'trailing'}
+FREQUENCIES = {'a': 'annual', 'q': 'quarterly', 'ttm': 'trailing'}
 ROOT = 'https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/'
 
 
@@ -78,15 +78,15 @@ def _observations(raw, key, start, end):
 
 
 async def retrieve_financials(symbol, timeout, *, statement='income',
-                              frequency='annual', start=None, end=None, fields=None,
+                              frequency='a', start=None, end=None, fields=None,
                               proxy=DEFAULT_YAHOO_PROXY, cors_dev_key=None):
     """Return dates as rows, measures as columns, in original reported units."""
     if statement not in STATEMENTS:
         raise ValueError('statement must be income, balance_sheet or cash_flow')
     if frequency not in FREQUENCIES:
-        raise ValueError('frequency must be annual, quarterly or trailing')
-    if statement == 'balance_sheet' and frequency == 'trailing':
-        raise ValueError('balance_sheet frequency must be annual or quarterly')
+        raise ValueError('frequency must be a, q or ttm')
+    if statement == 'balance_sheet' and frequency == 'ttm':
+        raise ValueError('balance_sheet frequency must be a or q')
     if not isinstance(symbol, str) or not symbol.strip() or len(symbol.split()) != 1 or ',' in symbol:
         raise ValueError('Supply one symbol')
     symbol = symbol.strip()
@@ -99,7 +99,7 @@ async def retrieve_financials(symbol, timeout, *, statement='income',
     async with yahoo_transport(timeout, proxy, cors_dev_key=cors_dev_key) as fetch:
         # One measure per request, with bounded date windows to limit cell size.
         for field in selected:
-            key = frequency + field
+            key = FREQUENCIES[frequency] + field
             left = start
             while left < end:
                 right = min(left + timedelta(days=366 * 2), end)

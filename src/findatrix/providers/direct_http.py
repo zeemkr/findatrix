@@ -1,13 +1,35 @@
 """Direct HTTPS requests from desktop Python and xlwings Studio."""
 
 import asyncio
+from functools import cache
 from http.client import HTTPSConnection
+from importlib import metadata
 import json
+from pathlib import Path
+import tomllib
 
 from .base import DataError
 
 
+@cache
+def _user_agent():
+    # An editable installation can retain metadata from an earlier release.
+    src = Path(__file__).resolve().parents[2]
+    manifest = src.parent / "pyproject.toml"
+    if src.name == "src" and manifest.is_file():
+        with manifest.open("rb") as stream:
+            project = tomllib.load(stream).get("project", {})
+        if project.get("name") == "findatrix" and project.get("version"):
+            return f"Findatrix/{project['version']}"
+    try:
+        return f"Findatrix/{metadata.version('findatrix')}"
+    except metadata.PackageNotFoundError:
+        return "Findatrix/unknown"
+
+
 def _native_get(host, path, headers, timeout):
+    if not any(name.lower() == "user-agent" for name in headers):
+        headers = {**headers, "User-Agent": _user_agent()}
     connection = HTTPSConnection(host, timeout=timeout)
     try:
         connection.request("GET", path, headers=headers)

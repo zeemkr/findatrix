@@ -22,11 +22,11 @@ class FinancialTests(IsolatedAsyncioTestCase):
 
         client = Client()
         cases = (
-            ('balance_sheet', 'quarterly', 'TotalAssets'),
-            ('cash_flow', 'trailing', 'OperatingCashFlow'),
+            ('balance_sheet', 'q', 'quarterly', 'TotalAssets'),
+            ('cash_flow', 'ttm', 'trailing', 'OperatingCashFlow'),
         )
         with patch.object(f, 'yahoo_transport', transport):
-            for statement, frequency, first_field in cases:
+            for statement, frequency, prefix, first_field in cases:
                 with self.subTest(statement=statement):
                     calls = []
                     result = await client.financials(
@@ -34,17 +34,17 @@ class FinancialTests(IsolatedAsyncioTestCase):
                         start='2024-01-01', end='2025-01-01',
                     )
                     self.assertEqual(list(result.columns), list(f.STATEMENTS[statement]))
-                    self.assertEqual(calls, [frequency + field for field in result.columns])
-                    self.assertEqual(calls[0], frequency + first_field)
+                    self.assertEqual(calls, [prefix + field for field in result.columns])
+                    self.assertEqual(calls[0], prefix + first_field)
                     self.assertIsInstance(result.index, pd.DatetimeIndex)
                     self.assertEqual(result.index.name, 'Date')
                     self.assertEqual(result.index.tolist(), [pd.Timestamp('2024-12-31')])
                     self.assertEqual(result.iloc[0][first_field], 42)
 
     async def test_balance_sheet_rejects_trailing(self):
-        with self.assertRaisesRegex(ValueError, 'annual or quarterly'):
+        with self.assertRaisesRegex(ValueError, 'a or q'):
             await f.retrieve_financials('AAPL', 1,
-                                        statement='balance_sheet', frequency='trailing')
+                                        statement='balance_sheet', frequency='ttm')
 
     async def test_retrieval(self):
         calls = []
@@ -56,7 +56,7 @@ class FinancialTests(IsolatedAsyncioTestCase):
                 {'asOfDate': '2025-12-31', 'reportedValue': {'raw': 42}}]}]}})
 
         with patch.object(yahoo_transport, 'get_text', fetch):
-            result = await f.retrieve_financials('AAPL', 1, frequency='quarterly',
+            result = await f.retrieve_financials('AAPL', 1, frequency='q',
                 start='2024-01-01', end='2026-01-01', fields=['TotalRevenue', 'NetIncome'])
         self.assertEqual(result.shape, (2, 2))
         self.assertEqual(result.iloc[:, 0].tolist(), [0, 42])

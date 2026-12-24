@@ -36,7 +36,7 @@ _FRED_URL = "https://fred.stlouisfed.org/"
 _LINK_HEADER = "Link (delete manually)"
 
 
-HistoryInterval = Annotated[
+HistoryFrequency = Annotated[
     Literal["d", "w", "m"],
     {"tooltips": {"d": "Daily", "w": "Weekly", "m": "Monthly"}},
 ]
@@ -49,11 +49,11 @@ FinancialStatement = Annotated[
     }},
 ]
 FinancialFrequency = Annotated[
-    Literal["annual", "quarterly", "trailing"],
+    Literal["a", "q", "ttm"],
     {"tooltips": {
-        "annual": "Annual reporting periods (default).",
-        "quarterly": "Quarterly reporting periods.",
-        "trailing": "Yahoo only. Trailing figures for income and cash flow statements.",
+        "a": "Annual reporting periods (default).",
+        "q": "Quarterly reporting periods.",
+        "ttm": "Trailing twelve months (Yahoo income and cash flow only).",
     }},
 ]
 
@@ -155,13 +155,13 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 @func(namespace="fd", name="HISTORY")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
-async def history(symbols, start, end, interval: HistoryInterval = "d",
+async def history(symbols, start, end, frequency: HistoryFrequency = "d",
                   provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
     """Fetch price history with an exclusive end date."""
     client = _market_client(provider)
     requested = _worksheet_symbols(symbols)
     data = await client.history(
-        requested, start=_worksheet_date(start), end=_worksheet_date(end), interval=interval,
+        requested, start=_worksheet_date(start), end=_worksheet_date(end), frequency=frequency,
     )
     return _history_rows(data, requested[0])
 
@@ -238,7 +238,7 @@ async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
 @arg("symbol", ndim=2, doc="One equity symbol.")
 @_windows_dropdowns
 async def financials(symbol, statement: FinancialStatement = "income",
-                     frequency: FinancialFrequency = "annual", start=None, end=None,
+                     frequency: FinancialFrequency = "a", start=None, end=None,
                      provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_SEC_PROVIDER,
                      fields: Literal["default", "all"] = "default"):
     """Fetch financial statements with measures as rows."""

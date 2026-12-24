@@ -78,13 +78,13 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 @_windows_dropdowns
 async def history(
     symbols, start, end,
-    interval: Annotated[
+    frequency: Annotated[
         Literal["d", "w", "m"],
         {"tooltips": {"d": "Daily", "w": "Weekly", "m": "Monthly"}},
     ] = "d",
     provider: Literal["alpaca", "alpha_vantage", "yahoo"] = "alpaca",
 ):
-    return await _load_udfs().history(symbols, start, end, interval, provider)
+    return await _load_udfs().history(symbols, start, end, frequency, provider)
 
 
 @func(namespace="fd", name="FRED")
@@ -145,13 +145,13 @@ async def financials(
         }},
     ] = "income",
     frequency: Annotated[
-        Literal["annual", "quarterly", "trailing"],
+        Literal["a", "q", "ttm"],
         {"tooltips": {
-            "annual": "Annual reporting periods (default).",
-            "quarterly": "Quarterly reporting periods.",
-            "trailing": "Yahoo only. Trailing figures for income and cash flow statements.",
+            "a": "Annual reporting periods (default).",
+            "q": "Quarterly reporting periods.",
+            "ttm": "Trailing twelve months (Yahoo income and cash flow only).",
         }},
-    ] = "annual",
+    ] = "a",
     start=None, end=None,
     provider: Literal["edgar", "alpha_vantage", "yahoo"] = "edgar",
     fields: Literal["default", "all"] = "default",

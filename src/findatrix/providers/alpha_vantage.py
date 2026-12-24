@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import pandas as pd
 
-from .base import DataError, FIELDS, empty_prices
+from .base import DataError, FIELDS, check_history_start, empty_prices
 from .direct_http import get_json
 from .financials import statement_dates
 from .request_pacing import RequestPacer
@@ -17,7 +17,7 @@ STATEMENT_ENDPOINTS = {
     "balance_sheet": "BALANCE_SHEET",
     "cash_flow": "CASH_FLOW",
 }
-REPORTS = {"annual": "annualReports", "quarterly": "quarterlyReports"}
+REPORTS = {"a": "annualReports", "q": "quarterlyReports"}
 OHLC_FIELDS = {"1. open": "Open", "2. high": "High", "3. low": "Low", "4. close": "Close"}
 DAILY_FIELDS = {**OHLC_FIELDS, "5. volume": "Volume"}
 ADJUSTED_FIELDS = {**OHLC_FIELDS, "5. adjusted close": "Adj Close", "6. volume": "Volume"}
@@ -132,7 +132,8 @@ class AlphaVantageProvider:
         return info
 
     async def history(self, symbol, start, end):
-        if self._use_premium_data():
+        premium = self._use_premium_data()
+        if premium:
             payload = await self._query("TIME_SERIES_DAILY_ADJUSTED", symbol, outputsize="full")
             columns = ADJUSTED_FIELDS
         else:
@@ -145,16 +146,20 @@ class AlphaVantageProvider:
             return empty_prices()
         frame = pd.DataFrame.from_dict(series, orient="index").rename(columns=columns)
         frame.index = pd.to_datetime(frame.index).rename("Date")
+        check_history_start(
+            "Alpha Vantage", symbol, end, frame.index.min().date(),
+            hint="" if premium else " Compact history covers only the latest 100 trading days.",
+        )
         frame = frame.reindex(columns=list(FIELDS)).apply(pd.to_numeric, errors="coerce")
         return frame.loc[(frame.index >= pd.Timestamp(start)) &
                          (frame.index < pd.Timestamp(end))].sort_index()
 
-    async def financials(self, symbol, *, statement="income", frequency="annual",
+    async def financials(self, symbol, *, statement="income", frequency="a",
                          start=None, end=None, fields=None):
         if statement not in STATEMENT_ENDPOINTS:
             raise ValueError("statement must be income, balance_sheet or cash_flow")
         if frequency not in REPORTS:
-            raise ValueError("Alpha Vantage frequency must be annual or quarterly")
+            raise ValueError("Alpha Vantage frequency must be a or q")
         if not isinstance(symbol, str) or len(symbol.split()) != 1 or "," in symbol:
             raise ValueError("Supply one symbol")
         start, end = statement_dates(start, end)

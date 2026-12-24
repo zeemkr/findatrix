@@ -38,7 +38,7 @@ subscription with access to Excel's financial data features.
 
 `Client` and `SyncClient` use explicit credentials first, then environment
 variables, then provider defaults where available. See the
-[credential options and Pyodide setup](docs/api.md#credentials-and-pyodide).
+[credential options and Pyodide setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#credentials-and-pyodide).
 
 In an xlwings Studio workbook script, use `await` to retrieve data and write
 the results to the active worksheet. Run this example on a blank sheet with
@@ -162,26 +162,28 @@ Findatrix uses a configurable third-party CORS proxy by default for requests to 
 
 Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default.
 
-`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to [Alpaca Basic](docs/api.md#alpaca-basic-setup), which connects directly using credentials from a free paper account.
+`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to [Alpaca Basic](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpaca-basic-setup), which connects directly using credentials from a free paper account.
 
-`FD.FINANCIALS` defaults to [SEC EDGAR](docs/api.md#sec-edgar-setup), which requires no API key. [Alpha Vantage](docs/api.md#alpha-vantage-setup) is also available with a free API key.
+`FD.FINANCIALS` defaults to [SEC EDGAR](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#sec-edgar-setup), which requires no API key. [Alpha Vantage](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpha-vantage-setup) is also available with a free API key.
 
 
-`FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or Adj Close column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](docs/api.md#fdplot).
+`FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or Adj Close column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#fdplot).
 
-For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Studio. See [CORS.dev Connection setup](docs/api.md#corsdev-connection-setup).
+For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Studio. See [CORS.dev Connection setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#corsdev-connection-setup).
 
 ### Documentation
 
 [**Findatrix website**](https://investmentstech.com/findatrix/)
 
-[API and provider guide](docs/api.md)
+[API and provider guide](https://github.com/zeemkr/findatrix/blob/main/docs/api.md)
 
-[Environment Variables](docs/environment-variables.md)
+[Example scripts](https://github.com/zeemkr/findatrix/tree/main/examples)
 
-[Provider compatibility table](docs/provider-compatibility.md)
+[Environment Variables](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md)
 
-[Paid plans and API key setup](docs/paid-provider-setup.md)
+[Provider compatibility table](https://github.com/zeemkr/findatrix/blob/main/docs/provider-compatibility.md)
+
+[Paid plans and API key setup](https://github.com/zeemkr/findatrix/blob/main/docs/paid-provider-setup.md)
 
 [xlwings Studio package installation](https://studio.xlwings.org/dependencies) · [xlwings Studio async API](https://studio.xlwings.org/async-api)
 
