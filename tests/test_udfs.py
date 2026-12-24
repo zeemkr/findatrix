@@ -71,24 +71,24 @@ class FredTests(TestCase):
         book.flush.assert_awaited_once()
 
     def test_fred_info_uses_public_metadata_table_in_both_clients(self):
-        page = """<table aria-label="metadata - Unemployment Rate">
-        <tr><th>Title</th><td>Unemployment Rate</td></tr>
-        <tr><th>Series ID</th><td>UNRATE</td></tr>
+        page = """<table aria-label="metadata - 10-Year Treasury Constant Maturity Rate">
+        <tr><th>Title</th><td>10-Year Treasury Constant Maturity Rate</td></tr>
+        <tr><th>Series ID</th><td>DGS10</td></tr>
         <tr><th>Notes</th><td>Read <a href="/">source</a> &amp; definitions.<br>More details.</td></tr>
         </table>
         <table id="data-table-observations"><tr><th>2025-01-01</th><td>4.0</td></tr></table>"""
         with patch.object(fred, "get_text", AsyncMock(return_value=page)) as fetch:
-            frame = SyncClient(provider="fred").fred_info(" unrate ")
-            self.assertEqual(fetch.call_args.args[:2], (fred.HOST, "/data/UNRATE"))
+            frame = SyncClient(provider="fred").fred_info(" dgs10 ")
+            self.assertEqual(fetch.call_args.args[:2], (fred.HOST, "/data/DGS10"))
         with (patch.dict("os.environ", {"FD_FRED_PROXY": "https://custom.example/proxy/"}, clear=True),
               patch.object(fred, "sys", MagicMock(platform="emscripten")),
               patch.object(fred, "get_text", AsyncMock(return_value=page)) as fetch):
-            rows = asyncio.run(udfs.fredinfo("UNRATE"))
+            rows = asyncio.run(udfs.fredinfo("DGS10"))
             self.assertEqual(fetch.call_args.args[:2], (
-                "custom.example", "/proxy/https://fred.stlouisfed.org/data/UNRATE",
+                "custom.example", "/proxy/https://fred.stlouisfed.org/data/DGS10",
             ))
-        self.assertEqual(rows, [["Field", "Value"], ["Title", "Unemployment Rate"],
-                                ["Series ID", "UNRATE"], ["Notes", "Read source & definitions. More details."]])
+        self.assertEqual(rows, [["Field", "Value"], ["Title", "10-Year Treasury Constant Maturity Rate"],
+                                ["Series ID", "DGS10"], ["Notes", "Read source & definitions. More details."]])
         self.assertEqual(frame.values.tolist(), rows[1:])
 
     def test_excel_native_frequency_proxy_and_missing_values(self):
@@ -164,12 +164,12 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
 
     async def test_plot_default_selects_the_column_after_date(self):
         history = [["Symbol", "Date", "Open", "Close", "Adj Close"], ["AAPL", 46360, 95, 100, 90]]
-        fred_data = [["Date", "UNRATE"], [46360, 4.2]]
+        fred_data = [["Date", "DGS10"], [46360, 4.2]]
         with patch.object(Client, "_plot_figure") as render:
             await udfs.plot(history)
             self.assertEqual(render.call_args.args[1], "Open")
             await udfs.plot(fred_data)
-            self.assertEqual(render.call_args.args[1], "UNRATE")
+            self.assertEqual(render.call_args.args[1], "DGS10")
             await udfs.plot(history, "Adj Close")
             self.assertEqual(render.call_args.args[1], "Adj Close")
         with self.assertRaisesRegex(ValueError, "Specify the column"):
