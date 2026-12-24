@@ -184,7 +184,7 @@ async def fred(series_ids, start=None, end=None,
 
 
 @func(namespace="fd", name="FRED_INFO")
-@arg("series_id", doc="One FRED series ID, such as UNRATE.")
+@arg("series_id", doc="One FRED series ID, such as DGS10.")
 async def fredinfo(series_id: str):
     """Return keyless FRED metadata as Field and Value rows."""
     result = await Client(provider="fred").fred_info(series_id)

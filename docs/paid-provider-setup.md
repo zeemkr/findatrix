@@ -32,7 +32,7 @@ The default free route needs no key. A managed Connection is optional for Yahoo 
 1. Sign in to CORS.dev and activate Pro or a trial if available in your account. Create a **Connection** in the dashboard. [CORS.dev plans](https://cors.dev/pricing/) · [CORS.dev dashboard and Connection instructions](https://cors.dev/docs/)
 2. Allow the exact origin of your xlwings Studio add-in, including the scheme and any port. The hosted add-in uses the origin listed in the xlwings Studio web request guide. Also allow the exact upstream hosts for the providers you use. Yahoo Finance uses `query1.finance.yahoo.com` and `query2.finance.yahoo.com`. SEC EDGAR uses `www.sec.gov` and `data.sec.gov`. FRED uses `fred.stlouisfed.org`. [xlwings Studio browser origins](https://studio.xlwings.org/web-requests) · [CORS.dev origin and host requirements](https://cors.dev/docs/)
 3. Copy the Connection key into the Local setting `FD_CORS_DEV_KEY` and restart xlwings Studio. Keep the default proxy or set `FD_CORS_PROXY=https://proxy.cors.dev/`. If you use the provider-specific settings `FD_YAHOO_PROXY`, `FD_EDGAR_PROXY`, or `FD_FRED_PROXY`, they take precedence over the shared proxy. Findatrix attaches the key as `X-Cors-Key` only to HTTPS requests to `proxy.cors.dev` on the standard HTTPS port. [CORS.dev Connection documentation](https://cors.dev/docs/)
-4. Run one formula, such as `=FD.FRED("UNRATE")`, and check the Connection activity in the CORS.dev dashboard. If the request is rejected, check the Connection key, exact browser origin, and upstream hostname. Leave `FD_CORS_DEV_KEY` blank to go back to the free route. [CORS.dev error reference](https://cors.dev/docs/)
+4. Run one formula, such as `=FD.FRED("DGS10")`, and check the Connection activity in the CORS.dev dashboard. If the request is rejected, check the Connection key, exact browser origin, and upstream hostname. Leave `FD_CORS_DEV_KEY` blank to go back to the free route. [CORS.dev error reference](https://cors.dev/docs/)
 
 ## Yahoo Finance
 
@@ -44,7 +44,7 @@ Public EDGAR reads use no API key. In desktop Python, set `FD_EDGAR_USER_AGENT` 
 
 ## FRED
 
-Findatrix downloads public graph CSV data using a known series ID such as `UNRATE`. This route needs no FRED API key. Desktop Python connects directly. In xlwings Studio, the configured proxy can use the free or managed CORS.dev route. [FRED graph downloads](https://fred.stlouisfed.org/help/data/downloading/using-the-download-data-link/)
+Findatrix downloads public graph CSV data using a known series ID such as `DGS10`. This route needs no FRED API key. Desktop Python connects directly. In xlwings Studio, the configured proxy can use the free or managed CORS.dev route. [FRED graph downloads](https://fred.stlouisfed.org/help/data/downloading/using-the-download-data-link/)
 
 ## Microsoft Excel
 

@@ -184,7 +184,7 @@ Use `FD.FRED(series_ids, [start], [end], [frequency])` to download observations 
 [FRED observations workbook script](../examples/fred_observations.py)
 
 ```excel
-=FD.FRED("UNRATE")
+=FD.FRED("DGS10")
 =FD.FRED("DGS2,DGS10",DATE(2025,1,1),DATE(2025,4,1))
 =FD.FRED("DGS10",DATE(2025,1,1),DATE(2025,4,1),"m")
 ```
@@ -196,7 +196,7 @@ The frequency dropdown defaults to `native`. The dropdown inserts the short code
 Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 
 ```python
-data = await Client(provider="fred").fred("UNRATE")
+data = await Client(provider="fred").fred("DGS10")
 data = SyncClient(provider="fred").fred("DGS10", "2025-01-01", "2025-04-01", "m")
 ```
 
@@ -208,11 +208,11 @@ Use `=FD.FRED_SEARCH()` to return the FRED website URL below a **URL** header an
 
 #### FD.FRED_INFO
 
-Use `=FD.FRED_INFO("UNRATE")` for a Field / Value table with the title, source, frequency, units, date range, and other series metadata. Both Python clients expose `fred_info(series_id)`.
+Use `=FD.FRED_INFO("DGS10")` for a Field / Value table with the title, source, frequency, units, date range, and other series metadata. Both Python clients expose `fred_info(series_id)`.
 
 [FRED metadata workbook script](../examples/fred_series_info.py)
 
-The public [FRED Table Data page](https://fred.stlouisfed.org/data/UNRATE) requires no API key. Desktop Python connects directly. xlwings Studio uses `FD_FRED_PROXY`, then `FD_CORS_PROXY`, then the built-in CORS proxy.
+The public [FRED Table Data page](https://fred.stlouisfed.org/data/DGS10) requires no API key. Desktop Python connects directly. xlwings Studio uses `FD_FRED_PROXY`, then `FD_CORS_PROXY`, then the built-in CORS proxy.
 
 #### Alpaca Basic setup
 

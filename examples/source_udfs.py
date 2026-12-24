@@ -110,7 +110,7 @@ async def fred(
 
 
 @func(namespace="fd", name="FRED_INFO")
-@arg("series_id", doc="One FRED series ID, such as UNRATE.")
+@arg("series_id", doc="One FRED series ID, such as DGS10.")
 async def fredinfo(series_id: str):
     return await _load_udfs().fredinfo(series_id)
 
