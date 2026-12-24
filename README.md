@@ -177,6 +177,8 @@ For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings St
 
 [API and provider guide](docs/api.md)
 
+[Environment Variables](docs/environment-variables.md)
+
 [Provider compatibility table](docs/provider-compatibility.md)
 
 [Paid plans and API key setup](docs/paid-provider-setup.md)
