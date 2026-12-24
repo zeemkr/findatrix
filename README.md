@@ -1,6 +1,6 @@
 # findatrix
 
-**Findatrix** brings prices, market history, and financial statements into Excel
+**Findatrix** brings prices, market history, financial statements, and economic data into Excel
 through [xlwings Studio](https://studio.xlwings.org/). Worksheet formulas support
 [Alpaca](https://alpaca.markets/), [Alpha Vantage](https://www.alphavantage.co/),
 [SEC EDGAR](https://www.sec.gov/search-filings), [FRED](https://fred.stlouisfed.org/),
