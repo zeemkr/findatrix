@@ -4,7 +4,7 @@ from typing import Protocol
 
 import pandas as pd
 
-FIELDS = ("Open", "High", "Low", "Close", "Adj Close", "Volume")
+FIELDS = ("Close", "AdjClose", "Open", "High", "Low", "Volume")
 
 
 class DataError(RuntimeError):

@@ -171,13 +171,13 @@ async def filings(symbol, type: FilingType = "all", start=None, end=None,
 
 @func(namespace="fd", name="RETURN")
 @arg("fd", ndim=2, err_to_str=True, doc="The FD.HISTORY spill, such as A1#.")
-@arg("column", doc='Choose "Close" or "Adj Close" from the history spill.')
+@arg("column", doc='Choose "Close" or "AdjClose" from the history spill.')
 @arg("display_name", doc="Header for the output column, such as Return close.")
 @arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
 @_windows_dropdowns
-async def returns(fd, column: Annotated[Literal["Close", "Adj Close"], {"tooltips": {
+async def returns(fd, column: Annotated[Literal["Close", "AdjClose"], {"tooltips": {
     "Close": "Use the closing price.",
-    "Adj Close": "Use the adjusted closing price.",
+    "AdjClose": "Use the adjusted closing price.",
 }}], display_name: str,
             type: Annotated[Literal["arith", "log"], {"tooltips": {
     "arith": "Arithmetic return (current / previous - 1).",

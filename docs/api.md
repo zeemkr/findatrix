@@ -62,7 +62,7 @@ The methods below are available on both clients. See the [provider compatibility
 | `field_names(symbol, *, provider=None)` | One symbol. | List of available field names. |
 | `price(symbol, *, provider=None)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
 | `snapshot(symbols, *, provider=None)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
-| `history(symbol, *, start, end, frequency="d", provider=None, on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `Adj Close` contains only missing values. |
+| `history(symbol, *, start, end, frequency="d", provider=None, on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `AdjClose` contains only missing values. |
 | `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None, provider=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
 | `filings(symbol, types="all", start=None, end=None, *, provider=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
 | `fred(series_ids, start=None, end=None, frequency="native")` | One or more FRED series IDs and optional date bounds and frequency. | DataFrame aligned on the union of observation dates, with one column per series ID. |
@@ -70,18 +70,18 @@ The methods below are available on both clients. See the [provider compatibility
 
 ### Calculate returns from history
 
-Pass a `history()` DataFrame to `returns(fd, column, display_name, type="arith")`. Choose `"Close"` or `"Adj Close"`. Use `"log"` for logarithmic returns. The result keeps the input index, and the first return for each symbol is missing. For multi-symbol history, the result keeps the `(Field, Symbol)` column layout with your display name as the field. For long-form data with a `Symbol` column, the single output column resets when the symbol changes. Missing or invalid comparisons are represented by `NaN`.
+Pass a `history()` DataFrame to `returns(fd, column, display_name, type="arith")`. Choose `"Close"` or `"AdjClose"`. Use `"log"` for logarithmic returns. The result keeps the input index, and the first return for each symbol is missing. For multi-symbol history, the result keeps the `(Field, Symbol)` column layout with your display name as the field. For long-form data with a `Symbol` column, the single output column resets when the symbol changes. Missing or invalid comparisons are represented by `NaN`.
 
 ```python
 result = await client.returns(history, "Close", "Return close")
-result = sync_client.returns(history, "Adj Close", "Return adjusted close", "log")
+result = sync_client.returns(history, "AdjClose", "Return adjusted close", "log")
 ```
 
 This calculation makes no provider requests.
 
 ### Plot history or returns
 
-Findatrix installs Matplotlib as a dependency for `plot(fd, column=None)`. Pass a history, FRED, or return DataFrame. With no column specified, Findatrix plots all FRED series. For price history, it selects the column immediately after Date, or the first field when Date is the index. Multi-symbol data gets one series per symbol. Both clients return a Matplotlib figure and make no provider requests.
+Findatrix installs Matplotlib as a dependency for `plot(fd, column=None)`. Pass a history, FRED, or return DataFrame. With no column specified, Findatrix plots all FRED series. For price history, it selects the column immediately after Date, or the first field when Date is the index. Both select `Close` for Findatrix history. Multi-symbol data gets one series per symbol. Both clients return a Matplotlib figure and make no provider requests.
 
 ```python
 figure = await client.plot(history, "Close")
@@ -112,7 +112,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 | `FD.INFO(symbol, [provider])` | `Field`, `Value` |
 | `FD.PRICE(symbols, [provider])` | `Symbol`, `Time`, `Price` |
 | `FD.SNAPSHOT(symbols, [provider])` | `Symbol`, `Price`, `Time`, `Previous Close`, `Daily Change`, `Status` |
-| `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Open`, `High`, `Low`, `Close`, `Adj Close`, `Volume` |
+| `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Close`, `AdjClose`, `Open`, `High`, `Low`, `Volume` |
 | `FD.FINANCIALS(symbol, [statement], [frequency], [start], [end], [provider], [fields])` | `Measure`, then one column per reporting date |
 | `FD.FILINGS(symbol, [type], [start], [end], [hyperlink])` | `Form type`, `Form description`, `Filing date`, `Reporting date`, `Filing URL` |
 
@@ -156,22 +156,22 @@ To change the dates without editing the formula, enter November 1, 2026 in `B2` 
 
 #### FD.RETURN
 
-Use `FD.RETURN(fd, column, display_name, [type])` with the full `FD.HISTORY` spill. If the history formula is in A1, pass `A1#` to include the header and every data row. Choose `"Close"` or `"Adj Close"` from the column dropdown and supply the return column header.
+Use `FD.RETURN(fd, column, display_name, [type])` with the full `FD.HISTORY` spill. If the history formula is in A1, pass `A1#` to include the header and every data row. Choose `"Close"` or `"AdjClose"` from the column dropdown and supply the return column header.
 
 ```excel
 =FD.RETURN(A1#, "Close", "Return close")
-=FD.RETURN(A1#, "Adj Close", "Return adjusted close", "log")
+=FD.RETURN(A1#, "AdjClose", "Return adjusted close", "log")
 ```
 
 The result spills one column aligned with the history rows. The first row of each symbol has a blank return. Format the result as Percentage in Excel. Use `"arith"` (default) for current price divided by previous price minus one, or `"log"` for the natural logarithm of that ratio. A zero previous value returns `#DIV/0!`. Log returns require a positive ratio. An empty string in the input leaves the adjacent returns blank.
 
 #### FD.PLOT
 
-`FD.PLOT(fd, [column])` places a 360 × 202.5 point chart picture over the formula cell, with one series per symbol. Excel recalculates the formula when the supplied data changes, and Findatrix updates that cell's existing picture by name. The cell also contains an in-cell chart as a fallback. No manual script run is needed. Pass the full spill, including its header row. If you omit `column`, the plot uses the column immediately to the right of Date. That is Open for history. For FRED, it plots all series on separate lines. Supply a header to override that choice. To plot a separately spilled return column by symbol, pass the history and return spills together with `HSTACK`.
+`FD.PLOT(fd, [column])` places a 360 × 202.5 point chart picture over the formula cell, with one series per symbol. Excel recalculates the formula when the supplied data changes, and Findatrix updates that cell's existing picture by name. The cell also contains an in-cell chart as a fallback. No manual script run is needed. Pass the full spill, including its header row. If you omit `column`, the plot uses the column immediately to the right of Date. That is Close for history. For FRED, it plots all series on separate lines. Supply a header to override that choice. To plot a separately spilled return column by symbol, pass the history and return spills together with `HSTACK`.
 
 ```excel
 =FD.PLOT(A1#)
-=FD.PLOT(A1#,"Adj Close")
+=FD.PLOT(A1#,"AdjClose")
 =FD.PLOT(HSTACK(A1#,J1#),"Return close")
 ```
 
@@ -236,7 +236,7 @@ Create a free Alpaca paper account and generate its API key and secret. In xlwin
 =FD.HISTORY("AAPL", DATE(2026, 1, 2), DATE(2026, 2, 1), "d", "alpaca")
 ```
 
-Alpaca connects directly. The Basic plan covers US stocks and ETFs. Price uses the latest eligible IEX trade. If IEX has no trade for the symbol, it uses the close of the most recent delayed one-minute SIP bar in the last seven days. History uses consolidated SIP daily bars, with the latest 16 minutes excluded to stay within Basic's 15-minute delay. Daily history starts in 2016. The raw bars supply OHLC and volume, and split- and dividend-adjusted bars supply `Adj Close`. [Alpaca market data plans](https://docs.alpaca.markets/us/docs/about-market-data-api) · [Historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+Alpaca connects directly. The Basic plan covers US stocks and ETFs. Price uses the latest eligible IEX trade. If IEX has no trade for the symbol, it uses the close of the most recent delayed one-minute SIP bar in the last seven days. History uses consolidated SIP daily bars, with the latest 16 minutes excluded to stay within Basic's 15-minute delay. Daily history starts in 2016. The raw bars supply OHLC and volume, and split- and dividend-adjusted bars supply `AdjClose`. [Alpaca market data plans](https://docs.alpaca.markets/us/docs/about-market-data-api) · [Historical bars](https://docs.alpaca.markets/us/reference/stockbars)
 
 `FD.INFO` adds the price and UTC timestamp from `FD.PRICE` to Alpaca's asset fields, including name, exchange, status, and tradability. [Alpaca asset API](https://docs.alpaca.markets/us/reference/get-v2-assets-symbol_or_asset_id)
 
@@ -289,7 +289,7 @@ Use your paid key in `FD_ALPHA_VANTAGE_API_KEY`. In xlwings Studio, add either o
 | Variable | Value |
 |---|---|
 | `FD_ALPHA_VANTAGE_REQUESTS_PER_MINUTE` | The positive integer request limit for your plan. Findatrix spaces requests evenly at that rate. |
-| `FD_ALPHA_VANTAGE_PREMIUM_DATA` | Set to `true` to use full daily history with `Adj Close` and Company Overview fields in `FD.INFO`. |
+| `FD_ALPHA_VANTAGE_PREMIUM_DATA` | Set to `true` to use full daily history with `AdjClose` and Company Overview fields in `FD.INFO`. |
 
 Alpha Vantage compact history covers up to the [latest 100 trading days](https://www.alphavantage.co/documentation/#daily). If the exclusive end date is on or before the earliest trading date returned for the symbol, Findatrix raises a `DataError` with that earliest date. A partially overlapping range returns the available rows. For example, if history starts on January 2, use an end date of January 3 or later to include January 2. The same date check applies to full adjusted history.
 
@@ -309,7 +309,7 @@ overview = await client.fields("IBM")
 
 Use your actual plan limit in place of `75`. With premium data enabled, `fields()` uses Alpha Vantage's company overview field names, such as `Name` and `MarketCapitalization`, and returns their reported values.
 
-`FD.PRICE` uses the end-of-day quote and shows the trading date in `Time`. `FD.INFO` shows the free quote fields, such as open, high, low, volume, and previous close. `FD.HISTORY` uses the latest 100 daily bars available and leaves `Adj Close` blank. Weekly and monthly bars are aggregated from those daily bars. Price and history make one request per symbol. These same capabilities are available from `Client(provider="alpha_vantage")`. [Alpha Vantage price and history documentation](https://www.alphavantage.co/documentation/#daily)
+`FD.PRICE` uses the end-of-day quote and shows the trading date in `Time`. `FD.INFO` shows the free quote fields, such as open, high, low, volume, and previous close. `FD.HISTORY` uses the latest 100 daily bars available and leaves `AdjClose` blank. Weekly and monthly bars are aggregated from those daily bars. Price and history make one request per symbol. These same capabilities are available from `Client(provider="alpha_vantage")`. [Alpha Vantage price and history documentation](https://www.alphavantage.co/documentation/#daily)
 
 #### SEC EDGAR setup
 
@@ -447,7 +447,7 @@ history = await client.history("AAPL, MSFT", **dates)
 closing_prices = history["Close"]
 ```
 
-The daily `Date` index represents exchange-local trading dates without a time zone. The start date is inclusive and the end date is exclusive. The fields are Open, High, Low, Close, Adj Close, and Volume. Missing adjusted prices stay missing. Volume uses the provider's units. One unique symbol returns flat columns. Multiple unique symbols return `(Field, Symbol)` columns aligned on the union of dates, with symbols in first-seen order.
+The daily `Date` index represents exchange-local trading dates without a time zone. The start date is inclusive and the end date is exclusive. The fields are Close, AdjClose, Open, High, Low, and Volume. Missing adjusted prices stay missing. Volume uses the provider's units. One unique symbol returns flat columns. Multiple unique symbols return `(Field, Symbol)` columns aligned on the union of dates, with symbols in first-seen order.
 
 If the entire request precedes a known history start date, Findatrix raises a `DataError` naming the symbol and earliest date. Alpha Vantage supplies a daily series with a known window. Yahoo Finance can supply a first-trade date, which Findatrix reads in the exchange time zone. A range that overlaps available history returns the matching rows.
 
@@ -465,7 +465,7 @@ Findatrix builds weekly (`w`) and monthly (`m`) bars from daily data. Each bar u
 
 ### Write prices to Excel
 
-`write_price()` exports the result of `price()` as a `Symbol | Price` table for any number of symbols. `write_history()` writes one row per symbol and date, with columns `Symbol`, `Date`, `Open`, `High`, `Low`, `Close`, `Adj Close`, and `Volume`. Missing values are blank. For a single-symbol history, pass `symbol="AAPL"` to label the rows.
+`write_price()` exports the result of `price()` as a `Symbol | Price` table for any number of symbols. `write_history()` writes one row per symbol and date, with columns `Symbol`, `Date`, `Close`, `AdjClose`, `Open`, `High`, `Low`, and `Volume`. Missing values are blank. For a single-symbol history, pass `symbol="AAPL"` to label the rows.
 
 ```python
 sheet = book.sheets.active

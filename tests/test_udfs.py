@@ -19,11 +19,15 @@ from findatrix.udfs import returns
 class DropdownTests(TestCase):
     def test_only_windows_registers_dropdowns(self):
         source = Path(__file__).resolve().parents[1] / "examples" / "source_udfs.py"
+        # The source distribution omits the workbook examples.
+        modules = ["findatrix.udfs"]
+        if source.is_file():
+            modules.append("source_udfs")
         for platform in ("PC", "Mac", "OfficeOnline", "iOS", "unknown", None):
             js = MagicMock()
             js.Office.context.platform = platform
             with patch.dict("sys.modules", {"js": js if platform else None}):
-                for module in ("findatrix.udfs", "source_udfs"):
+                for module in modules:
                     with self.subTest(platform=platform, module=module):
                         if module == "source_udfs":
                             functions = runpy.run_path(str(source))
@@ -202,15 +206,15 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
         axes.legend.assert_called_once()
 
     async def test_plot_default_selects_the_column_after_date(self):
-        history = [["Symbol", "Date", "Open", "Close", "Adj Close"], ["AAPL", 46360, 95, 100, 90]]
+        history = [["Symbol", "Date", "Close", "AdjClose", "Open"], ["AAPL", 46360, 100, 90, 95]]
         fred_data = [["Date", "DGS10"], [46360, 4.2]]
         with patch.object(Client, "_plot_figure") as render:
             await udfs.plot(history)
-            self.assertEqual(render.call_args.args[1], "Open")
+            self.assertEqual(render.call_args.args[1], "Close")
             await udfs.plot(fred_data)
             self.assertEqual(render.call_args.args[1], "DGS10")
-            await udfs.plot(history, "Adj Close")
-            self.assertEqual(render.call_args.args[1], "Adj Close")
+            await udfs.plot(history, "AdjClose")
+            self.assertEqual(render.call_args.args[1], "AdjClose")
         with self.assertRaisesRegex(ValueError, "Specify the column"):
             await udfs.plot([["A", "B", "Date"], [1, 2, 46360]])
 
@@ -332,7 +336,7 @@ class ClientReturnTests(TestCase):
 
 class ReturnTests(IsolatedAsyncioTestCase):
     async def test_arithmetic_returns_align_and_reset_per_symbol(self):
-        history = [["Symbol", "Close", "Adj Close"], ["AAPL", 100, 80],
+        history = [["Symbol", "Close", "AdjClose"], ["AAPL", 100, 80],
                    ["AAPL", 110, 96], ["MSFT", 200, 150], ["MSFT", 180, 135]]
         with patch.object(Client, "returns", wraps=Client.returns) as client_returns:
             result = await returns(history, "Close", "Return close")
@@ -345,9 +349,9 @@ class ReturnTests(IsolatedAsyncioTestCase):
         self.assertEqual(await returns(history[:1], "Close", "Returns"), [["Returns"]])
 
     async def test_log_returns_use_selected_adjusted_close(self):
-        history = [["Symbol", "Close", "Adj Close"], ["AAPL", 100, 80],
+        history = [["Symbol", "Close", "AdjClose"], ["AAPL", 100, 80],
                    ["AAPL", 110, 96], ["AAPL", 99, 86.4]]
-        result = await returns(history, "Adj Close", "Adjusted return", "log")
+        result = await returns(history, "AdjClose", "Adjusted return", "log")
         self.assertEqual(result[:2], [["Adjusted return"], [""]])
         self.assertAlmostEqual(result[2][0], log(1.2))
         self.assertAlmostEqual(result[3][0], log(0.9))
@@ -422,8 +426,8 @@ class YahooWorksheetTests(IsolatedAsyncioTestCase):
             serial_history = await udfs.history("AAPL, MSFT", 45292, 45323.0, provider="yahoo")
             serial_statement = await udfs.financials("AAPL", "cash_flow", start=45292,
                                                      end=45323.0, provider="yahoo")
-        self.assertEqual(history[0], ["Symbol", "Date", "Open", "High", "Low", "Close", "Adj Close", "Volume"])
-        self.assertEqual(history[1], ["AAPL", pd.Timestamp("2024-01-02"), 10, 12, 9, 11, None, 50])
+        self.assertEqual(history[0], ["Symbol", "Date", "Close", "AdjClose", "Open", "High", "Low", "Volume"])
+        self.assertEqual(history[1], ["AAPL", pd.Timestamp("2024-01-02"), 11, None, 10, 12, 9, 50])
         self.assertEqual(history[2][0], "MSFT")
         self.assertEqual(statement[:3], [
             ["Measure", pd.Timestamp("2024-01-02")],
@@ -720,7 +724,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
             client = Client(provider="alpha_vantage", alpha_vantage_premium_data=False,
                             alpha_vantage_requests_per_minute=60)
             self.assertEqual(await client.fields("IBM", "Price"), {"Price": 12.5})
-        self.assertEqual(history[1], ["IBM", pd.Timestamp("2020-01-02"), 10, 14, 9, 12.5, 8, 100])
+        self.assertEqual(history[1], ["IBM", pd.Timestamp("2020-01-02"), 12.5, 8, 10, 14, 9, 100])
         self.assertIn(["Name", "International Business Machines"], info)
         requests = [parse_qs(urlsplit(call.args[1]).query) for call in fetch.await_args_list]
         self.assertEqual([params["function"][0] for params in requests],
@@ -743,7 +747,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
             history = await udfs.history("IBM", "2024-01-02", "2024-01-03", provider="alpha_vantage")
         self.assertEqual(prices[1], ["IBM", "2024-01-02", 12.5])
         self.assertIn(["Volume", 100], info)
-        self.assertEqual(history[1], ["IBM", pd.Timestamp("2024-01-02"), 10, 14, 9, 12.5, None, 100])
+        self.assertEqual(history[1], ["IBM", pd.Timestamp("2024-01-02"), 12.5, None, 10, 14, 9, 100])
         requests = [parse_qs(urlsplit(call.args[1]).query) for call in fetch.await_args_list]
         self.assertEqual([params["function"][0] for params in requests],
                          ["GLOBAL_QUOTE", "GLOBAL_QUOTE", "TIME_SERIES_DAILY"])
@@ -859,6 +863,6 @@ class AlpacaWorksheetTests(IsolatedAsyncioTestCase):
         self.assertEqual(request.await_count, 4)
         self.assertEqual(prices[1], ["AAPL", "2024-01-02 14:30:00 UTC", 123.5])
         self.assertEqual(history[1:], [
-            ["AAPL", pd.Timestamp("2024-01-02"), 10, 12, 9, 11, 9, 50],
-            ["AAPL", pd.Timestamp("2024-01-03"), 10, 12, 9, 11, None, 50],
+            ["AAPL", pd.Timestamp("2024-01-02"), 11, 9, 10, 12, 9, 50],
+            ["AAPL", pd.Timestamp("2024-01-03"), 11, None, 10, 12, 9, 50],
         ])

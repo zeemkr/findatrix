@@ -167,7 +167,7 @@ Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose 
 `FD.FINANCIALS` defaults to [SEC EDGAR](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#sec-edgar-setup), which requires no API key. [Alpha Vantage](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpha-vantage-setup) is also available with a free API key.
 
 
-`FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or Adj Close column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#fdplot).
+`FD.FILINGS` searches SEC filings by ticker or CIK. `FD.RETURN` calculates arithmetic or logarithmic returns from the Close or AdjClose column of an `FD.HISTORY` spill. `FD.PLOT` charts a numeric spill column and refreshes a large picture anchored to its formula cell. See the [plotting setup and examples](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#fdplot).
 
 For an optional CORS.dev Connection, set `FD_CORS_DEV_KEY` locally in xlwings Studio. See [CORS.dev Connection setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#corsdev-connection-setup).
 

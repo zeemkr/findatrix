@@ -20,7 +20,7 @@ STATEMENT_ENDPOINTS = {
 REPORTS = {"a": "annualReports", "q": "quarterlyReports"}
 OHLC_FIELDS = {"1. open": "Open", "2. high": "High", "3. low": "Low", "4. close": "Close"}
 DAILY_FIELDS = {**OHLC_FIELDS, "5. volume": "Volume"}
-ADJUSTED_FIELDS = {**OHLC_FIELDS, "5. adjusted close": "Adj Close", "6. volume": "Volume"}
+ADJUSTED_FIELDS = {**OHLC_FIELDS, "5. adjusted close": "AdjClose", "6. volume": "Volume"}
 
 # Excel can evaluate several Alpha Vantage formulas in the same Python session.
 _REQUEST_INTERVAL = 1.1

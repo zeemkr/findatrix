@@ -22,7 +22,7 @@ class TableProvider:
 async def custom_provider(book: xw.BookAsync):
     output = book.sheets.active
     aapl_daily = pd.DataFrame(
-        [[184, 186, 183, 185, None, 1000], [185, 188, 184, 187, None, 1100]],
+        [[185, None, 184, 186, 183, 1000], [187, None, 185, 188, 184, 1100]],
         columns=fd.FIELDS,
         index=pd.DatetimeIndex(["2024-01-02", "2024-01-03"], name="Date"),
     )

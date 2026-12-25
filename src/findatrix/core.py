@@ -82,8 +82,8 @@ def _info_rows(data):
 def _validate_returns(column, display_name, type):
     if type not in ("arith", "log"):
         raise ValueError("type must be arith or log")
-    if column not in ("Close", "Adj Close"):
-        raise ValueError("column must be Close or Adj Close")
+    if column not in ("Close", "AdjClose"):
+        raise ValueError("column must be Close or AdjClose")
     if not isinstance(display_name, str) or not display_name.strip():
         raise ValueError("Supply a display name for the return column")
 
@@ -127,9 +127,9 @@ def aggregate(frame, frequency):
     period = "W-SUN" if frequency == "w" else "M"
     groups = frame.groupby(frame.index.to_period(period), sort=True)
     result = groups.agg({"Open": lambda s: s.iloc[0], "High": "max", "Low": "min", "Close": lambda s: s.iloc[-1],
-                         "Adj Close": lambda s: s.iloc[-1], "Volume": lambda s: s.sum(min_count=1)})
+                         "AdjClose": lambda s: s.iloc[-1], "Volume": lambda s: s.sum(min_count=1)})
     result.index = result.index.to_timestamp(how="start").rename("Date")
-    return result
+    return result.loc[:, list(FIELDS)]
 
 
 class Client:

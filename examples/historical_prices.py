@@ -12,6 +12,7 @@ async def historical_prices(book: xw.BookAsync):
     client.providers["excel"].book = book
     dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
+    # Date is the index, followed by Close, AdjClose, Open, High, Low and Volume.
     apple_history = await client.history("AAPL", **dates)
     history = await client.history("AAPL, MSFT", **dates)
 

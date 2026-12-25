@@ -120,7 +120,7 @@ class TestYahooSyncClient(unittest.TestCase):
             self.assertEqual(client.price("AAPL").iloc[0, 0], 100)
             self.assertIn("regularMarketPrice", client.field_names("AAPL"))
             self.assertEqual(client.history("AAPL", start="2024-01-01",
-                                            end="2024-01-03")["Adj Close"].iloc[0], 99)
+                                            end="2024-01-03")["AdjClose"].iloc[0], 99)
             self.assertEqual(client.financials("AAPL", fields="TotalRevenue",
                                                start="2024-01-01", end="2024-01-03").iloc[0, 0], 42)
             self.assertEqual(direct.await_count, 4)

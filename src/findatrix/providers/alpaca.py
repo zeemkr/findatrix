@@ -161,8 +161,8 @@ class AlpacaProvider:
             return empty_prices()
         adjusted = await self._bars(symbol, first, last, "split,dividend")
         frame = self._bar_frame(raw, exchange, BAR_COLUMNS)
-        frame["Adj Close"] = (
-            self._bar_frame(adjusted, exchange, {"c": "Adj Close"})["Adj Close"]
+        frame["AdjClose"] = (
+            self._bar_frame(adjusted, exchange, {"c": "AdjClose"})["AdjClose"]
             if adjusted else None
         )
         return frame.loc[:, list(FIELDS)]

@@ -74,7 +74,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fetch.await_count, 2)
         self.assertEqual(fetch.await_args.args[0], "query1.finance.yahoo.com")
         self.assertEqual(list(frame.index.day), [2, 3, 4])
-        self.assertEqual(list(frame["Adj Close"]), [19] * 3)
+        self.assertEqual(list(frame["AdjClose"]), [19] * 3)
         self.assertEqual(list(frame["Close"]), [20, 21, 22])
         self.book.sheets.add.assert_not_called()
 
@@ -88,7 +88,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
     def test_yahoo_missing_adjustments(self):
         frame = parse_chart(chart(["2024-01-02 15:30"], adj=False),
                             date(2024, 1, 1), date(2024, 1, 3))
-        self.assertTrue(frame["Adj Close"].isna().all())
+        self.assertTrue(frame["AdjClose"].isna().all())
 
     async def test_bad_json_does_not_touch_workbook(self):
         with (
@@ -113,7 +113,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                              '=STOCKHISTORY("XNAS:MSFT",DATE(2024,1,2),DATE(2024,1,2),0,0,0,2,3,4,1,5)')
             self.assertEqual(frame.index[0], pd.Timestamp("2024-01-02"))
             self.assertEqual(frame.iloc[0]["Close"], 20.5)
-            self.assertTrue(frame["Adj Close"].isna().all())
+            self.assertTrue(frame["AdjClose"].isna().all())
 
     async def test_pending_read_and_error(self):
         cell = MagicMock()
@@ -142,7 +142,22 @@ class ToyProvider:
         if symbol == "B":
             dates.pop(1)
         return pd.DataFrame([[10+i, 12+i, 9+i, 11+i, None, 100] for i in range(len(dates))],
-                            index=pd.to_datetime(dates), columns=FIELDS)
+                            index=pd.to_datetime(dates),
+                            columns=["Open", "High", "Low", "Close", "AdjClose", "Volume"])
+
+
+class HistoryOrderTests(unittest.TestCase):
+    def test_sync_history_order(self):
+        client = SyncClient(provider="fixture", providers={"fixture": ToyProvider()})
+        fields = ["Close", "AdjClose", "Open", "High", "Low", "Volume"]
+        for frequency in ("d", "w", "m"):
+            dates = dict(start="2024-01-31", end="2024-02-06", frequency=frequency)
+            with self.subTest(frequency=frequency):
+                single = client.history("A", **dates)
+                self.assertEqual(single.reset_index().columns.tolist(), ["Date", *fields])
+                multi = client.history("B,A", **dates)
+                self.assertEqual(multi.columns.tolist(), [(f, s) for f in fields for s in ("B", "A")])
+                self.assertEqual(client.history("EMPTY", **dates).columns.tolist(), fields)
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
@@ -164,7 +179,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         await self.client.write_history(frame, target=target)
         rows = target.value
         self.assertEqual(rows[0], ["Symbol", "Date", *FIELDS])
-        self.assertEqual(rows[1], ["B", pd.Timestamp("2024-01-31"), 10, 12, 9, 11, None, 100])
+        self.assertEqual(rows[1], ["B", pd.Timestamp("2024-01-31"), 11, None, 10, 12, 9, 100])
         self.assertEqual(rows[2], ["B", pd.Timestamp("2024-02-01"), *([None] * 6)])
         self.assertEqual(rows[4][0], "A")
         target.sheet.book.flush.assert_awaited_once()
@@ -241,7 +256,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(frame.index.day), [29, 5])
         self.assertEqual(list(frame.iloc[0][["Open", "High", "Low", "Close", "Volume"]]),
                          [10, 13, 9, 12, 200])
-        self.assertTrue(frame["Adj Close"].isna().all())
+        self.assertTrue(frame["AdjClose"].isna().all())
 
     async def test_monthly_and_empty(self):
         frame = await self.client.history("A", frequency="m", **self.bounds)

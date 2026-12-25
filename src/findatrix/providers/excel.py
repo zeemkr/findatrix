@@ -196,5 +196,5 @@ class ExcelProvider:
             values.append(row)
         frame = pd.DataFrame(values, index=pd.DatetimeIndex(dates, name="Date"),
                              columns=["Open", "High", "Low", "Close", "Volume"])
-        frame["Adj Close"] = float("nan")
+        frame["AdjClose"] = float("nan")
         return frame

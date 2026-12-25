@@ -56,7 +56,7 @@ def parse_chart(raw, start, end, *, symbol=None, request_end=None):
         columns = {name.title(): prices[name] for name in
                    ("open", "high", "low", "close", "volume")}
         adjusted = indicators.get("adjclose")
-        columns["Adj Close"] = adjusted[0]["adjclose"] if adjusted else None
+        columns["AdjClose"] = adjusted[0]["adjclose"] if adjusted else None
         frame = pd.DataFrame(columns, index=dates)
         frame.index.name = "Date"
         return frame[(frame.index >= pd.Timestamp(start)) & (frame.index < pd.Timestamp(end))]
