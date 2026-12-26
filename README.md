@@ -93,6 +93,11 @@ After installing Findatrix in xlwings Studio, enter these formulas directly in
 Excel. Put each formula in a separate area so its results have room to spill.
 The Yahoo Finance and FRED examples require no API key.
 
+Argument dropdowns are off by default. To enable them in Windows desktop Excel,
+set [`FD_ENABLE_DROPDOWNS`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#optional-excel-dropdowns)
+to `true` in xlwings Studio under **Environment Variables &rarr; Local**, then restart
+Studio. On Mac and Excel for the web, enter choices as quoted text.
+
 ```excel
 =FD.PRICE("AAPL","yahoo")
 =FD.HISTORY("AAPL",DATE(2025,1,1),DATE(2025,2,1),"d","yahoo")

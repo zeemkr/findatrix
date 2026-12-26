@@ -4,6 +4,7 @@ import importlib
 import sys
 from functools import lru_cache
 from pathlib import Path
+from os import getenv
 from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args, get_origin
 
 import xlwings as xw
@@ -36,14 +37,15 @@ def _load_udfs():
 
 
 def _windows_dropdowns(function):
-    """Keep dropdown metadata only when Office identifies Windows desktop Excel."""
+    """Register enum metadata only for opted-in Windows desktop users."""
+    enabled = getenv("FD_ENABLE_DROPDOWNS", "").strip().casefold() in {"true", "1", "yes", "on"}
     try:
         Office = importlib.import_module("js").Office
         is_windows = str(Office.context.platform).casefold() == "pc"
     except (ImportError, AttributeError):
         is_windows = False
 
-    if not is_windows:
+    if not (enabled and is_windows):
         for name, annotation in function.__annotations__.items():
             if get_origin(annotation) is Annotated:
                 annotation = get_args(annotation)[0]
@@ -53,6 +55,7 @@ def _windows_dropdowns(function):
 
 
 @func(namespace="fd", name="PRICE")
+@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = "alpaca"):
@@ -60,6 +63,7 @@ async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] =
 
 
 @func(namespace="fd", name="SNAPSHOT")
+@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = "alpaca"):
@@ -67,6 +71,7 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 
 
 @func(namespace="fd", name="INFO")
+@arg("provider", doc="Choose alpaca (default), alpha_vantage, edgar, or yahoo.")
 @arg("symbol", ndim=2)
 @_windows_dropdowns
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = "alpaca"):
@@ -74,6 +79,8 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 
 
 @func(namespace="fd", name="HISTORY")
+@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
+@arg("frequency", doc="d = Daily (default), w = Weekly, m = Monthly.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def history(
@@ -89,7 +96,11 @@ async def history(
 
 @func(namespace="fd", name="FRED")
 @arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
-@arg("frequency", doc="Native frequency or a FRED aggregation code.")
+@arg("frequency", doc=(
+    "native (default), d daily, w weekly (Fri), bw biweekly (Wed), m monthly, q quarterly, "
+    "sa semiannual, a annual. Weekly Mon-Sun: wem, wetu, wew, weth, wef, wesa, wesu. "
+    "Biweekly: bwem Mon, bwew Wed."
+))
 @_windows_dropdowns
 async def fred(
     series_ids, start=None, end=None,
@@ -132,6 +143,10 @@ async def write_filing_links(book: xw.BookAsync, sheet_name: str, address: str, 
 
 
 @func(namespace="fd", name="FINANCIALS")
+@arg("provider", doc="Choose edgar (default), alpha_vantage, or yahoo.")
+@arg("fields", doc="Choose default or all (EDGAR only).")
+@arg("statement", doc="Choose income (default), balance_sheet, or cash_flow.")
+@arg("frequency", doc="a = Annual (default), q = Quarterly, ttm = Trailing twelve months (Yahoo income and cash flow only).")
 @arg("symbol", ndim=2)
 @_windows_dropdowns
 async def financials(

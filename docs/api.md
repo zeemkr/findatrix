@@ -135,7 +135,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 
 Each formula spills a header row. `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` accept a symbol, a delimited string, or a range read top to bottom, one column at a time, starting on the left. Blank cells are skipped and duplicate symbols are removed in first-seen order. `FD.INFO` and `FD.FINANCIALS` take one symbol and accept a reference to a cell containing it.
 
-Only Windows desktop Excel receives dropdown options and tooltips for supported arguments. On Mac, Excel for the web, and other hosts, enter the same values as quoted text.
+Enter supported choices as quoted text. Argument descriptions list the choices. Dropdowns are off by default. In Windows desktop Excel, set [`FD_ENABLE_DROPDOWNS=true`](environment-variables.md#optional-excel-dropdowns) in xlwings Studio and restart Studio to enable dropdowns and per-option tooltips. Mac and Excel for the web always use text input.
 
 ```excel
 =FD.INFO(A1)
@@ -147,7 +147,7 @@ Only Windows desktop Excel receives dropdown options and tooltips for supported 
 =FD.FINANCIALS("AAPL", "balance_sheet", "q")
 ```
 
-`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. Windows desktop Excel lists the supported choices in each formula's `provider` argument. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
+`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. The `provider` argument description lists the supported providers. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
 
 `=FD.SNAPSHOT(A2:A10)` returns one row per ticker and defaults to Alpaca. It also accepts `"alpha_vantage"` and `"yahoo"`. Format **Daily Change** as Percentage in Excel. Its value is `Price / Previous Close - 1`. **Time** shows UTC for timestamped quotes and the trading date for Alpha Vantage. Alpaca looks up the daily close before the quote's trading date. A missing value or quote error appears in **Status** for that ticker, so other rows can still return data. Alpha Vantage starts snapshot requests at least 1.1 seconds apart and honors slower configured limits.
 
@@ -173,7 +173,7 @@ To change the dates without editing the formula, enter November 1, 2026 in `B2` 
 
 #### FD.RETURN
 
-Use `FD.RETURN(fd, column, display_name, [type])` with the full `FD.HISTORY` spill. If the history formula is in A1, pass `A1#` to include the header and every data row. Choose `"Close"` or `"AdjClose"` from the column dropdown and supply the return column header.
+Use `FD.RETURN(fd, column, display_name, [type])` with the full `FD.HISTORY` spill. If the history formula is in A1, pass `A1#` to include the header and every data row. Choose `"Close"` or `"AdjClose"` for the column and supply the return column header.
 
 ```excel
 =FD.RETURN(A1#, "Close", "Return close")
@@ -220,7 +220,7 @@ An empty weekend, holiday or gap within the series stays empty. If FRED returns 
 
 If the multi-series FRED formula starts in A1, use `=FD.PLOT(A1#)` to plot both series or `=FD.PLOT(A1#,"DGS10")` to select one.
 
-The default is `native`. On Windows desktop Excel, the dropdown inserts the short code and its tooltip shows the full name. Weekly periods end on Friday by default (`w`). For Monday through Sunday, use `wem`, `wetu`, `wew`, `weth`, `wef`, `wesa` or `wesu`, respectively. Biweekly periods end on Wednesday (`bw` or `bwew`) or Monday (`bwem`). Use `"a"` for annual observations. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
+The default is `native`. With Windows dropdowns enabled, the dropdown inserts the short code and its tooltip shows the full name. Weekly periods end on Friday by default (`w`). For Monday through Sunday, use `wem`, `wetu`, `wew`, `weth`, `wef`, `wesa` or `wesu`, respectively. Biweekly periods end on Wednesday (`bw` or `bwew`) or Monday (`bwem`). Use `"a"` for annual observations. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
 
 Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 
@@ -346,7 +346,7 @@ Excel accepts CIKs as whole numbers or text. Leading zeros are optional.
 Case-insensitive filters are `"8-k"`, `"10-k"`, `"10-q"`, `"proxy"` (Schedule
 14A proxy and 14C information statements), and `"ownership"` (Forms 3, 4, and 5
 and Schedules 13D and 13G). Matching amendments are included. Choose one
-category from the `type` dropdown or use the default, `"all"`, to include
+category for `type` or use the default, `"all"`, to include
 every listed category. The last column contains
 the official primary document URL or the SEC filing index if no primary
 document is listed. The optional `hyperlink` argument defaults to `TRUE` and adds a **Link (delete manually)** column beside the spill. Set it to `FALSE` to return URLs only. Leave the adjacent cells empty for the links and clear them manually after removing the formula.

@@ -1,4 +1,5 @@
 import json
+import os
 import asyncio
 import runpy
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
+import xlwings as xw
 
 from findatrix import Client, DataError, SyncClient, udfs
 from findatrix.providers import alpaca, alpha_vantage, fred, sec_edgar, yahoo_transport
@@ -17,24 +19,60 @@ from findatrix.udfs import returns
 
 
 class DropdownTests(TestCase):
-    def test_only_windows_registers_dropdowns(self):
+    def test_only_opted_in_windows_registers_dropdowns(self):
         source = Path(__file__).resolve().parents[1] / "examples" / "source_udfs.py"
         # The source distribution omits the workbook examples.
         modules = ["findatrix.udfs"]
         if source.is_file():
             modules.append("source_udfs")
-        for platform in ("PC", "Mac", "OfficeOnline", "iOS", "unknown", None):
+        cases = [("PC", value, False) for value in (None, "", "false", "0", "off", "no", "typo")]
+        cases += [("PC", value, True) for value in ("true", "1", " YeS ", "ON")]
+        cases += [(platform, "true", False) for platform in ("Mac", "OfficeOnline", "iOS", "unknown", None)]
+        # Desktop xlwings can use no-op decorators outside Windows.
+        original_arg = xw.arg
+        descriptions = {}
+
+        def capture_arg(name, **options):
+            decorate = original_arg(name, **options)
+
+            def apply(fn):
+                descriptions[fn.__name__, name] = options.get("doc", "")
+                return decorate(fn)
+
+            return apply
+
+        for platform, setting, enabled in cases:
             js = MagicMock()
             js.Office.context.platform = platform
-            with patch.dict("sys.modules", {"js": js if platform else None}):
+            with (
+                patch.dict(os.environ),
+                patch.dict("sys.modules", {"js": js if platform else None}),
+                patch.object(xw, "arg", capture_arg),
+            ):
+                if setting is None:
+                    os.environ.pop("FD_ENABLE_DROPDOWNS", None)
+                else:
+                    os.environ["FD_ENABLE_DROPDOWNS"] = setting
                 for module in modules:
-                    with self.subTest(platform=platform, module=module):
+                    with self.subTest(platform=platform, module=module, setting=setting):
+                        descriptions.clear()
                         if module == "source_udfs":
                             functions = runpy.run_path(str(source))
                         else:
                             functions = runpy.run_path(udfs.__file__, run_name="findatrix._test_udfs")
                         args = functions["history"].__annotations__
-                        if platform == "PC":
+                        for func, arg, choice in (
+                            ("price", "provider", "alpha_vantage"), ("snapshot", "provider", "yahoo"),
+                            ("info", "provider", "edgar"), ("history", "frequency", "Daily"),
+                            ("fred", "frequency", "bwem"), ("filings", "type", "ownership"),
+                            ("financials", "statement", "balance_sheet"), ("financials", "fields", "all"),
+                            ("financials", "frequency", "Trailing twelve months"), ("returns", "column", "AdjClose"),
+                            ("returns", "type", "log"),
+                        ):
+                            fn = functions[func]
+                            self.assertIn(choice, descriptions[func, arg])
+                            self.assertEqual(fn.__annotations__[arg] is not str, enabled)
+                        if enabled:
                             self.assertEqual(get_args(args["provider"]), ("alpaca", "alpha_vantage", "yahoo"))
                             codes, metadata = get_args(args["frequency"])
                             self.assertEqual(get_args(codes), ("d", "w", "m"))

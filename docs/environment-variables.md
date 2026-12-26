@@ -46,6 +46,14 @@ xlwings Studio runs in a browser environment and cannot read your desktop enviro
 
 **Local** values stay on the machine and take precedence over **Workbook** values with the same name. Workbook values travel with the file. Use Workbook only for settings you intend to share. Other trusted workbooks can read Local values, and clearing the Office cache can erase them. Keep a secure backup. See [xlwings Studio environment variables](https://studio.xlwings.org/environment-variables).
 
+### Optional Excel dropdowns
+
+Dropdowns are off by default. In Windows desktop Excel, set `FD_ENABLE_DROPDOWNS` to `true` under **Local** in xlwings Studio and restart Studio. The values `1`, `yes`, and `on` also enable dropdowns, regardless of capitalization. To disable them, set the value to `false` and restart Studio.
+
+If Excel reports ?Failed to register custom functions? with dropdowns enabled, set `FD_ENABLE_DROPDOWNS` to `false` under **Local** and restart Studio. This overrides any workbook setting. Try typing `=FD.HISTORY(` to check whether Excel recognizes the function.
+
+Mac, Excel for the web, and other hosts always use typed arguments. Argument descriptions include supported choices. Individual option tooltips are available with dropdowns enabled.
+
 ## Verify a setting
 
 Run this in the same Python process that runs Findatrix. Change the name to check a different variable. This prints only whether the value is present and nonblank.
