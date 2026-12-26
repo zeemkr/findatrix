@@ -13,7 +13,8 @@ async def latest_prices(book: xw.BookAsync):
 
     apple_price = await client.price("AAPL")
     watchlist = await client.price(["AAPL", "MSFT"])
-    yahoo_watchlist = await client.price("AAPL, MSFT", provider="yahoo")
+    client.provider = "yahoo"
+    yahoo_watchlist = await client.price("AAPL, MSFT")
 
     output["A1"].value = "Excel AAPL"
     output["A2"].value = apple_price

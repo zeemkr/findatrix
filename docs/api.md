@@ -1,6 +1,6 @@
 # API and provider guide
 
-Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca, financials and filings use SEC EDGAR, and FRED methods use FRED. For methods that accept `provider`, choose a provider when constructing the client or override it on an individual call. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
+Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca, financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
 
 In regular desktop Python, create `SyncClient()` or `SyncClient(provider="...")` and call its methods directly. With `Client`, await the same retrieval methods. The available methods
 depend on the provider. The synchronous client uses the same credentials,
@@ -8,6 +8,23 @@ paid settings, and return formats as the async client. In Pyodide and other
 contexts with an active event loop, use the async `Client`. In desktop Python,
 `SyncClient(provider="yahoo")` and `Client(provider="yahoo")`
 connect directly over HTTPS without an API key.
+
+### Selecting a provider
+
+Both clients validate names against their registered providers, including custom providers. An unknown name raises `ValueError` and leaves the selection unchanged. Selecting a provider applies to all retrieval methods, including `fred()` and `fred_info()`. Unsupported methods raise `DataError`. Plotting and returns use local data.
+
+Set `client.provider = None` to select the provider for each method from `findatrix.DEFAULT_PROVIDERS`. This is the initial setting for both clients. For concurrent requests to different providers, use separate clients. Excel formulas select providers independently.
+
+```python
+from findatrix import SyncClient
+
+client = SyncClient(provider="yahoo")
+prices = client.price("AAPL")
+client.provider = "edgar"
+income = client.financials("AAPL")
+client.provider = None
+rates = client.fred("DGS10")
+```
 
 The linked example scripts are standalone xlwings Studio scripts. Open one in the add-in and run its decorated function on a blank worksheet. To test the project source, mount the project's `src` folder at `/findatrix_src` and run the corresponding `*_local.py` file in the same add-in. The local copies load Findatrix from that mount and need `pandas` and `tzdata` in the workbook requirements.
 
@@ -58,13 +75,13 @@ The methods below are available on both clients. See the [provider compatibility
 
 | Method | Arguments | Result |
 | --- | --- | --- |
-| `fields(symbol, names=None, *, provider=None)` | One symbol and an optional field name or iterable of field names. | Dictionary of all or selected fields. |
-| `field_names(symbol, *, provider=None)` | One symbol. | List of available field names. |
-| `price(symbol, *, provider=None)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
-| `snapshot(symbols, *, provider=None)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
-| `history(symbol, *, start, end, frequency="d", provider=None, on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `AdjClose` contains only missing values. |
-| `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None, provider=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
-| `filings(symbol, types="all", start=None, end=None, *, provider=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
+| `fields(symbol, names=None)` | One symbol and an optional field name or iterable of field names. | Dictionary of all or selected fields. |
+| `field_names(symbol)` | One symbol. | List of available field names. |
+| `price(symbol)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
+| `snapshot(symbols)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
+| `history(symbol, *, start, end, frequency="d", on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `AdjClose` contains only missing values. |
+| `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
+| `filings(symbol, types="all", start=None, end=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
 | `fred(series_ids, start=None, end=None, frequency="native")` | One or more FRED series IDs and optional date bounds and frequency. | DataFrame aligned on the union of observation dates, with one column per series ID. |
 | `fred_info(series_id)` | One FRED series ID. | Field / Value DataFrame from the public Table Data page. |
 
@@ -240,7 +257,7 @@ Alpaca connects directly. The Basic plan covers US stocks and ETFs. Price uses t
 
 `FD.INFO` adds the price and UTC timestamp from `FD.PRICE` to Alpaca's asset fields, including name, exchange, status, and tradability. [Alpaca asset API](https://docs.alpaca.markets/us/reference/get-v2-assets-symbol_or_asset_id)
 
-From Python, use `Client(provider="alpaca")` with the same environment variables. In a workbook client, you can also pass `provider="alpaca"` to `price()`, `history()`, `fields()`, or `field_names()`.
+From Python, use `Client(provider="alpaca")` with the same environment variables. To select Alpaca on an existing client, set `client.provider = "alpaca"`.
 
 #### Alpaca paid settings
 
@@ -335,7 +352,7 @@ the official primary document URL or the SEC filing index if no primary
 document is listed. The optional `hyperlink` argument defaults to `TRUE` and adds a **Link (delete manually)** column beside the spill. Set it to `FALSE` to return URLs only. Leave the adjacent cells empty for the links and clear them manually after removing the formula.
 
 Both Python clients expose
-`filings(symbol, types="all", start=None, end=None, *, provider=None)`. Pass
+`filings(symbol, types="all", start=None, end=None)`. Pass
 one filter string or an iterable of filter strings. The `types`, `start`,
 and `end` keyword arguments also work. Dates can be ISO text or
 Python dates. The result is a DataFrame with the same five columns as the
@@ -411,7 +428,9 @@ client.providers["excel"].book = book
 apple_price = await client.price("AAPL")
 apple_value = apple_price.at["AAPL", "Price"]
 watchlist = await client.price(["AAPL", "MSFT"])
-yahoo_watchlist = await client.price("AAPL, MSFT", provider="yahoo")
+client.provider = "yahoo"
+yahoo_watchlist = await client.price("AAPL, MSFT")
+client.provider = "excel"
 ```
 
 If you already have linked cells, you can supply them through `stock_cells`. For example, if `Quotes!A1` and `Quotes!A2` already contain linked Stocks cells for AAPL and MSFT, pass their locations through `stock_cells`:
@@ -485,12 +504,13 @@ Pass `retrieved_on` as a Python date or ISO date string to export quotes as `Sym
 `financials()` accepts one symbol per call. Alpha Vantage, SEC EDGAR, and Yahoo Finance support financials in workbook clients and desktop Python. Use separate calls to retrieve statements for several symbols.
 
 ```python
-income = await client.financials("AAPL", provider="yahoo")
+client.provider = "yahoo"
+income = await client.financials("AAPL")
 balance_sheet = await client.financials(
-    "AAPL", statement="balance_sheet", frequency="q", provider="yahoo"
+    "AAPL", statement="balance_sheet", frequency="q"
 )
 cash_flows = {
-    symbol: await client.financials(symbol, statement="cash_flow", provider="yahoo")
+    symbol: await client.financials(symbol, statement="cash_flow")
     for symbol in ("AAPL", "MSFT")
 }
 ```
@@ -608,9 +628,8 @@ Multiple matches require a qualified symbol. With no match it tries Excel's
 native Stocks conversion with the original symbol. Explicit MIC:symbol inputs
 skip the history lookup. All data requests on this path use Excel services.
 
-For Yahoo, `await client.field_names("MSFT", provider="yahoo")` lists the chart
-metadata keys. `await client.fields("MSFT", ["symbol", "regularMarketPrice"],
-provider="yahoo")` reads selected keys from one snapshot. Omit the names for
+After setting `client.provider = "yahoo"`, `await client.field_names("MSFT")` lists the chart
+metadata keys. `await client.fields("MSFT", ["symbol", "regularMarketPrice"])` reads selected keys from one snapshot. Omit the names for
 all keys. Names are case-sensitive. Missing requested keys return None.
 
 Use `write_info()` to save an instrument snapshot as a `Field | Value` table starting at an Excel cell. Nested dictionaries and lists are written as JSON.

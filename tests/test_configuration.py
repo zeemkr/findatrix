@@ -52,6 +52,6 @@ class ConfigurationTests(unittest.IsolatedAsyncioTestCase):
         with (patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "env-key"}, clear=True),
               patch.object(alpha_vantage, "_wait_for_request_slot", AsyncMock()),
               patch.object(alpha_vantage, "get_json", AsyncMock(return_value=quote)) as fetch):
-            client = SyncClient(alpha_vantage_api_key="explicit")
-            client.price("IBM", provider="alpha_vantage")
+            client = SyncClient(provider="alpha_vantage", alpha_vantage_api_key="explicit")
+            client.price("IBM")
             self.assertEqual(parse_qs(urlsplit(fetch.await_args.args[1]).query)["apikey"], ["explicit"])

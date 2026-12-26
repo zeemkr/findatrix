@@ -13,9 +13,10 @@ async def write_price(book: xw.BookAsync):
     client = fd.Client(provider="excel")
     client.providers["excel"].book = book
     excel_quote = await client.price("AAPL")
-    yahoo_quote = await client.price("AAPL", provider="yahoo")
     excel_watchlist = await client.price("AAPL, MSFT")
-    yahoo_watchlist = await client.price("AAPL, MSFT", provider="yahoo")
+    client.provider = "yahoo"
+    yahoo_quote = await client.price("AAPL")
+    yahoo_watchlist = await client.price("AAPL, MSFT")
 
     retrieved_on = datetime.now(timezone.utc).date()
 

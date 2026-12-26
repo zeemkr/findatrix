@@ -1,3 +1,4 @@
+import inspect
 import json
 import unittest
 from datetime import date
@@ -6,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
 
-from findatrix import ExcelProvider, Client, DataError, FIELDS, SyncClient
+from findatrix import DEFAULT_PROVIDERS, ExcelProvider, Client, DataError, FIELDS, SyncClient
 from findatrix.providers.base import empty_prices
 from findatrix.providers.yahoo import chart_url, parse_chart
 from findatrix.workbook import evaluate
@@ -22,6 +23,40 @@ def chart(dates, zone="America/New_York", adj=True):
     return json.dumps({"chart": {"error": None, "result": [{
         "timestamp": stamps, "indicators": indicators, "meta": {"exchangeTimezoneName": zone}
     }]}})
+
+
+class ProviderSelectionTests(unittest.TestCase):
+    def test_validation_and_signatures(self):
+        for cls in (Client, SyncClient):
+            client = cls(provider="custom", providers={"custom": ToyProvider()})
+            self.assertEqual(client.provider, "custom")
+            for invalid in ("unknown", "", [], 42):
+                with self.assertRaises(ValueError):
+                    client.provider = invalid
+                self.assertEqual(client.provider, "custom")
+                with self.assertRaises(ValueError):
+                    cls(provider=invalid)
+            client.provider = None
+            self.assertIsNone(client.provider)
+            for name in DEFAULT_PROVIDERS:
+                self.assertNotIn("provider", inspect.signature(getattr(cls, name)).parameters)
+
+    def test_unsupported_methods_do_not_fall_back(self):
+        client = SyncClient(provider="edgar")
+        with self.assertRaisesRegex(DataError, "edgar.*price"):
+            client.price("AAPL")
+        with self.assertRaisesRegex(DataError, "edgar.*history"):
+            client.history("AAPL", start="2025-01-01", end="2025-02-01")
+        client.provider = "alpaca"
+        for name in ("financials", "filings", "fred", "fred_info"):
+            with self.assertRaisesRegex(DataError, f"alpaca.*{name}"):
+                getattr(client, name)("AAPL")
+
+    def test_default_mapping_is_used_by_both_clients(self):
+        with patch.dict(DEFAULT_PROVIDERS, price="fixture"):
+            source = MagicMock(price=AsyncMock(return_value=25))
+            client = SyncClient(providers={"fixture": source})
+            self.assertEqual(client.price("AAPL").at["AAPL", "Price"], 25)
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
@@ -40,10 +75,11 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
         with patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
                    return_value=response([])) as fetch:
+            self.client.provider = "yahoo"
             with self.assertRaisesRegex(DataError, "Yahoo Finance history for ABC starts on 2024-01-04"):
-                await self.client.history("ABC", provider="yahoo", start="2024-01-01", end="2024-01-04")
+                await self.client.history("ABC", start="2024-01-01", end="2024-01-04")
             fetch.side_effect = [response([]), response(["2024-01-04 01:00"])]
-            frame = await self.client.history("ABC", provider="yahoo", start="2024-01-01", end="2024-01-05")
+            frame = await self.client.history("ABC", start="2024-01-01", end="2024-01-05")
             self.assertEqual(frame.index.tolist(), [pd.Timestamp("2024-01-04")])
 
     async def test_history_preserves_nontrading_dates(self):
@@ -53,12 +89,14 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             "findatrix.providers.alpaca.AlpacaProvider._bars", return_value=[]
         ):
             for provider in ("yahoo", "alpaca"):
-                frame = await self.client.history("ABC", provider=provider,
+                self.client.provider = provider
+                frame = await self.client.history("ABC",
                                                   start="2024-01-01", end="2024-01-02")
                 self.assertTrue(frame.empty)
         with patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
                    return_value=chart([])):
-            frame = await self.client.history("ABC", provider="yahoo",
+            self.client.provider = "yahoo"
+            frame = await self.client.history("ABC",
                                               start="2024-01-06", end="2024-01-08")
             self.assertTrue(frame.empty)
 
@@ -69,7 +107,8 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock,
                   return_value=raw) as fetch,
         ):
-            frame = await self.client.history("AAPL", provider="yahoo",
+            self.client.provider = "yahoo"
+            frame = await self.client.history("AAPL",
                                               start="2024-01-02", end="2024-01-05")
         self.assertEqual(fetch.await_count, 2)
         self.assertEqual(fetch.await_args.args[0], "query1.finance.yahoo.com")
@@ -96,7 +135,8 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
                   return_value="<html>"),
             self.assertRaisesRegex(DataError, "yahoo / AAPL"),
         ):
-            await self.client.history("AAPL", provider="yahoo",
+            self.client.provider = "yahoo"
+            await self.client.history("AAPL",
                                       start="2024-01-01", end="2024-01-02")
         self.book.sheets.add.assert_not_called()
 
@@ -271,13 +311,15 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
                 await self.client.history("A", frequency=frequency, **self.bounds)
 
     async def test_validation(self):
-        for kwargs in ({"frequency": "1h"}, {"provider": "missing"}, {"end": "2024-01-01"}):
+        with self.assertRaisesRegex(TypeError, "provider"):
+            await self.client.history("A", provider="missing", **self.bounds)
+        for kwargs in ({"frequency": "1h"}, {"end": "2024-01-01"}):
             with self.assertRaises(ValueError):
                 await self.client.history("A", **(self.bounds | kwargs))
 
 
 class PriceTests(unittest.IsolatedAsyncioTestCase):
-    async def test_default_providers_and_workbook_free_overrides(self):
+    async def test_default_providers_and_reset(self):
         client = Client()
         alpaca = client.providers["alpaca"]
         edgar = client.providers["edgar"]
@@ -292,13 +334,17 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.financials("AAPL")).at[0, "Revenue"], 10)
             self.assertTrue((await client.filings("AAPL")).empty)
             filings.assert_awaited_once_with("AAPL", start=None, end=None, types="all")
-            self.assertEqual((await client.price("AAPL", provider="yahoo")).at["AAPL", "Price"], 43)
+            client.provider = "yahoo"
+            self.assertEqual((await client.price("AAPL")).at["AAPL", "Price"], 43)
+            client.provider = None
+            self.assertEqual((await client.price("AAPL")).at["AAPL", "Price"], 42)
 
-    async def test_price_reuses_symbol_order_and_provider_override(self):
+    async def test_price_reuses_symbol_order_and_provider_selection(self):
         yahoo = MagicMock()
         yahoo.price = AsyncMock(side_effect=[23.75, 42])
         client = Client(providers={"yahoo": yahoo})
-        frame = await client.price(" MSFT, AAPL MSFT ", provider="yahoo")
+        client.provider = "yahoo"
+        frame = await client.price(" MSFT, AAPL MSFT ")
         expected = pd.DataFrame({"Price": [23.75, 42.0]},
                                 index=pd.Index(["MSFT", "AAPL"], name="Symbol"))
         pd.testing.assert_frame_equal(frame, expected)
@@ -329,14 +375,15 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
         client.reset_yahoo_proxy()
         self.assertEqual(client.yahoo_proxy, default)
 
-    def test_sync_client_explicit_provider_and_call_override(self):
+    def test_sync_client_explicit_provider_and_reset(self):
         for default, expected in ((None, 42), ("yahoo", 43)):
             with self.subTest(provider=default):
                 alpaca = MagicMock(price=AsyncMock(return_value=42))
                 yahoo = MagicMock(price=AsyncMock(return_value=43))
                 client = SyncClient(provider=default, providers={"alpaca": alpaca, "yahoo": yahoo})
                 self.assertEqual(client.price("AAPL").at["AAPL", "Price"], expected)
-                self.assertEqual(client.price("AAPL", provider="alpaca").at["AAPL", "Price"], 42)
+                client.provider = None
+                self.assertEqual(client.price("AAPL").at["AAPL", "Price"], 42)
 
     async def test_common_price_api(self):
         book = MagicMock()
@@ -346,12 +393,14 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("findatrix.providers.yahoo_transport.get_text", new_callable=AsyncMock, return_value=raw),
         ):
-            quote = await client.price("AAPL", provider="yahoo")
+            client.provider = "yahoo"
+            quote = await client.price("AAPL")
             self.assertEqual(quote.at["AAPL", "Price"], 23.75)
+        client.provider = "excel"
         with patch("findatrix.providers.excel.evaluate", new_callable=AsyncMock,
                    return_value=23.5) as fetch:
             quote = await client.price("AAPL")
             self.assertEqual(quote.at["AAPL", "Price"], 23.5)
             self.assertEqual(fetch.await_args.args[2], """=FIELDVALUE('Don''s Stocks'!B2,"Price")""")
         with self.assertRaisesRegex(DataError, "linked Stocks cell"):
-            await client.fields("SPY", "Price", provider="excel")
+            await client.fields("SPY", "Price")

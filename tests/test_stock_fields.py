@@ -53,11 +53,13 @@ class StockFieldsTests(IsolatedAsyncioTestCase):
         sheet.__getitem__.return_value.options.return_value.get_value = AsyncMock(return_value=[[2.5]])
         self.assertEqual(await self.client.fields("BA", "Change"), {"Change": 2.5})
         info = {"symbol": "BA", "regularMarketVolume": 0, "validRanges": ["1d"]}
+        self.client.provider = "yahoo"
         with patch.object(self.client.providers["yahoo"], "get_info", AsyncMock(return_value=info)):
-            self.assertEqual(await self.client.fields("BA", provider="yahoo"), info)
-            self.assertEqual(await self.client.field_names("BA", provider="yahoo"), list(info))
-            values = await self.client.fields("BA", ["missing", "regularMarketVolume"], provider="yahoo")
+            self.assertEqual(await self.client.fields("BA"), info)
+            self.assertEqual(await self.client.field_names("BA"), list(info))
+            values = await self.client.fields("BA", ["missing", "regularMarketVolume"])
             self.assertEqual(list(values.items()), [("missing", None), ("regularMarketVolume", 0)])
+        self.client.provider = "excel"
         with self.assertRaises(DataError):
             await self.client.fields("UNMAPPED", "Price")
         with self.assertRaises(ValueError):

@@ -23,7 +23,9 @@ class TestCorsDevConnection(unittest.IsolatedAsyncioTestCase):
               patch.dict("os.environ", {"FD_FRED_PROXY": "https://proxy.cors.dev/",
                                        "FD_EDGAR_PROXY": "https://proxy.cors.dev/"})):
             client = Client(cors_dev_key="override")
-            await client.price("AAPL", provider="yahoo")
+            client.provider = "yahoo"
+            await client.price("AAPL")
+            client.provider = None
             self.assertEqual(yahoo_proxy.await_args.args[2], "override")
             await client.fred("DGS10")
             await client.providers["edgar"]._fetch("https://data.sec.gov/submissions/test.json", 60)

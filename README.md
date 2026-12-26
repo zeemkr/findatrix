@@ -55,7 +55,7 @@ async def load_market_data(book: xw.BookAsync):
     client = Client()
     sheet = book.sheets.active
 
-    prices = await client.price(["AAPL", "MSFT"], provider="alpaca")
+    prices = await client.price(["AAPL", "MSFT"])
     yields = await client.fred("DGS10", start="2025-01-01", end="2025-02-01")
 
     sheet["A1"].value = prices
@@ -70,15 +70,22 @@ shell or IDE that runs Python.
 ```python
 from findatrix import SyncClient
 
-alpaca = SyncClient(provider="alpaca")
-print(alpaca.price("AAPL"))
+client = SyncClient(provider="alpaca")
+print(client.price("AAPL"))
 
-alpha = SyncClient(provider="alpha_vantage")
-print(alpha.financials("IBM"))
+client.provider = "alpha_vantage"
+print(client.financials("IBM"))
 
-yahoo = SyncClient(provider="yahoo")
-print(yahoo.price("AAPL"))
+client.provider = "yahoo"
+print(client.price("AAPL"))
+
+client.provider = None  # Restore method-specific defaults
 ```
+
+Both clients validate provider names on assignment. With `provider=None`,
+market data and instrument fields use Alpaca, financial statements and filings
+use SEC EDGAR, and economic series use FRED. A selected provider applies to
+all retrieval methods. Unsupported methods raise `DataError`.
 
 ### Excel worksheet functions (UDFs)
 

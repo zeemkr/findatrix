@@ -22,26 +22,35 @@ class SyncClient:
         """Accept the same provider configuration as Client."""
         self._client = Client(provider=provider, **options)
 
-    def price(self, symbol, *, provider=None):
+    @property
+    def provider(self) -> str | None:
+        """Selected provider, or None for method-specific defaults."""
+        return self._client.provider
+
+    @provider.setter
+    def provider(self, value: str | None):
+        self._client.provider = value
+
+    def price(self, symbol):
         """Return latest prices in a DataFrame indexed by symbol."""
-        return _run(self._client.price, symbol, provider=provider)
+        return _run(self._client.price, symbol)
 
-    def snapshot(self, symbols, *, provider=None):
+    def snapshot(self, symbols):
         """Return a watchlist with market prices and per-symbol status."""
-        return _run(self._client.snapshot, symbols, provider=provider)
+        return _run(self._client.snapshot, symbols)
 
-    def history(self, symbol, *, start, end, frequency="d", provider=None, on_error="raise"):
+    def history(self, symbol, *, start, end, frequency="d", on_error="raise"):
         """Return historical prices for the requested date range."""
         return _run(self._client.history, symbol, start=start, end=end, frequency=frequency,
-                    provider=provider, on_error=on_error)
+                    on_error=on_error)
 
-    def fields(self, symbol, names=None, *, provider=None):
+    def fields(self, symbol, names=None):
         """Return instrument metadata from the selected provider."""
-        return _run(self._client.fields, symbol, names, provider=provider)
+        return _run(self._client.fields, symbol, names)
 
-    def field_names(self, symbol, *, provider=None):
+    def field_names(self, symbol):
         """Return the metadata field names for the instrument."""
-        return _run(self._client.field_names, symbol, provider=provider)
+        return _run(self._client.field_names, symbol)
 
     def returns(self, fd, column, display_name, type="arith"):
         """Calculate aligned returns from history data without provider requests."""
@@ -52,15 +61,14 @@ class SyncClient:
         return _run(self._client.plot, fd, column)
 
     def financials(self, symbol, *, statement="income", frequency="a",
-                   start=None, end=None, fields=None, provider=None):
+                   start=None, end=None, fields=None):
         """Return financial statement observations with one row per date."""
         return _run(self._client.financials, symbol, statement=statement, frequency=frequency,
-                    start=start, end=end, fields=fields, provider=provider)
+                    start=start, end=end, fields=fields)
 
-    def filings(self, symbol, types="all", start=None, end=None, *, provider=None):
+    def filings(self, symbol, types="all", start=None, end=None):
         """Return matching SEC EDGAR filings as a DataFrame, newest first."""
-        return _run(self._client.filings, symbol, start=start, end=end, types=types,
-                    provider=provider)
+        return _run(self._client.filings, symbol, start=start, end=end, types=types)
 
     def fred(self, series_ids, start=None, end=None, frequency="native"):
         """Return FRED series aligned on the union of observation dates."""

@@ -34,15 +34,16 @@ class UserAgentTests(IsolatedAsyncioTestCase):
             connection.return_value.getresponse.return_value.status = 503
             for provider in ("alpaca", "alpha_vantage", "fred", "edgar", "yahoo"):
                 with self.subTest(provider=provider):
+                    client.provider = provider
                     request = connection.return_value.request
                     request.reset_mock()
                     with self.assertRaisesRegex(DataError, "503"):
                         if provider == "edgar":
-                            await client.fields("320193", provider=provider)
+                            await client.fields("320193")
                         elif provider == "fred":
                             await client.fred("DGS10")
                         else:
-                            await client.price("AAPL", provider=provider)
+                            await client.price("AAPL")
                     request.assert_called_once()
                     headers = request.call_args.kwargs["headers"]
                     expected = {"edgar": agent, "yahoo": "Mozilla/5.0"}

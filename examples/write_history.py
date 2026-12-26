@@ -13,7 +13,8 @@ async def write_history(book: xw.BookAsync):
     dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
     excel_history = await client.history("AAPL, MSFT", **dates)
-    yahoo_history = await client.history("AAPL, MSFT", **dates, provider="yahoo")
+    client.provider = "yahoo"
+    yahoo_history = await client.history("AAPL, MSFT", **dates)
 
     sheet["A1"].value = "Excel"
     sheet["J1"].value = "Yahoo"

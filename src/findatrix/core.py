@@ -19,6 +19,17 @@ from .providers.yahoo_transport import CONFIGURED_YAHOO_PROXY, _proxy_prefix, de
 
 DEFAULT_MARKET_PROVIDER = "alpaca"
 DEFAULT_SEC_PROVIDER = "edgar"
+DEFAULT_PROVIDERS = {
+    "fields": DEFAULT_MARKET_PROVIDER,
+    "field_names": DEFAULT_MARKET_PROVIDER,
+    "price": DEFAULT_MARKET_PROVIDER,
+    "snapshot": DEFAULT_MARKET_PROVIDER,
+    "history": DEFAULT_MARKET_PROVIDER,
+    "financials": DEFAULT_SEC_PROVIDER,
+    "filings": DEFAULT_SEC_PROVIDER,
+    "fred": "fred",
+    "fred_info": "fred",
+}
 
 
 def as_date(value):
@@ -163,11 +174,20 @@ class Client:
         )
         self.providers.update(providers or {})
         self.provider = provider
-        if provider is not None:
-            self._source(provider)
+
+    @property
+    def provider(self) -> str | None:
+        """Selected provider, or None for method-specific defaults."""
+        return self._provider
+
+    @provider.setter
+    def provider(self, value: str | None):
+        if value is not None:
+            self._source(value)
+        self._provider = value
 
     def _source(self, name):
-        if name not in self.providers:
+        if not isinstance(name, str) or not name.strip() or name not in self.providers:
             raise ValueError(f"Unknown or unconfigured provider {name!r}. "
                              f"Configured providers: {list(self.providers)}")
         return self.providers[name]
@@ -194,42 +214,38 @@ class Client:
         """Restore the default proxy on this client's built-in Yahoo provider."""
         self.yahoo_proxy = default_yahoo_proxy()
 
-    def _provider_name(self, provider, default):
-        if provider is not None:
-            return provider
-        return default if self.provider is None else self.provider
-
-    def _field_method(self, provider, method, default=DEFAULT_MARKET_PROVIDER):
-        name = self._provider_name(provider, default)
+    def _resolve_provider(self, method):
+        name = DEFAULT_PROVIDERS[method] if self.provider is None else self.provider
         source = self._source(name)
-        reader = getattr(source, method, None)
-        if reader is None:
+        operation = {"fred": "observations", "fred_info": "info"}.get(method, method)
+        if not callable(getattr(source, operation, None)):
             raise DataError(f"Provider {name!r} does not support {method}()")
-        return reader
+        return name, source
 
-    async def field_names(self, symbol, *, provider=None):
+    async def field_names(self, symbol):
         """Return the field names available for this instrument."""
-        return await self._field_method(provider, "field_names")(symbol.strip())
+        _, source = self._resolve_provider("field_names")
+        return await source.field_names(symbol.strip())
 
-    async def fields(self, symbol, names=None, *, provider=None):
+    async def fields(self, symbol, names=None):
         """Read all, selected, or one named field into an ordered dictionary."""
-        return await self._field_method(provider, "fields")(symbol.strip(), names)
+        _, source = self._resolve_provider("fields")
+        return await source.fields(symbol.strip(), names)
 
-    async def price(self, symbol, *, provider=None):
+    async def price(self, symbol):
         """Return latest prices in a DataFrame indexed by Symbol."""
         symbols = _parse_symbols(symbol)
-        name = self._provider_name(provider, DEFAULT_MARKET_PROVIDER)
-        source = self._source(name)
+        name, source = self._resolve_provider("price")
         values = [await self._price(source, name, item) for item in symbols]
         return pd.DataFrame({"Price": values}, index=pd.Index(symbols, name="Symbol"))
 
-    async def snapshot(self, symbols, *, provider=None):
+    async def snapshot(self, symbols):
         """Return a watchlist with price, quote time, daily change, and per-symbol status."""
-        fetch = self._field_method(provider, "snapshot")
+        _, source = self._resolve_provider("snapshot")
         rows = [["Symbol", "Price", "Time", "Previous Close", "Daily Change", "Status"]]
         for symbol in _parse_symbols(symbols):
             try:
-                price, stamp, previous = await fetch(symbol)
+                price, stamp, previous = await source.snapshot(symbol)
                 price, previous = _snapshot_number(price), _snapshot_number(previous)
                 stamp = _utc_time(stamp)
             except DataError as exc:
@@ -285,16 +301,17 @@ class Client:
         await target.sheet.book.flush()
 
     async def financials(self, symbol, *, statement="income", frequency="a",
-                         start=None, end=None, fields=None, provider=None):
+                         start=None, end=None, fields=None):
         """Retrieve reported financial statement observations."""
-        method = self._field_method(provider, "financials", DEFAULT_SEC_PROVIDER)
-        return await method(symbol, statement=statement, frequency=frequency,
-                            start=start, end=end, fields=fields)
+        _, source = self._resolve_provider("financials")
+        return await source.financials(
+            symbol, statement=statement, frequency=frequency, start=start, end=end, fields=fields
+        )
 
-    async def filings(self, symbol, types="all", start=None, end=None, *, provider=None):
+    async def filings(self, symbol, types="all", start=None, end=None):
         """Return matching SEC EDGAR filings as a DataFrame, newest first."""
-        method = self._field_method(provider, "filings", DEFAULT_SEC_PROVIDER)
-        rows = await method(symbol, start=start, end=end, types=types)
+        _, source = self._resolve_provider("filings")
+        rows = await source.filings(symbol, start=start, end=end, types=types)
         result = pd.DataFrame(rows, columns=FILING_COLUMNS)
         for column in ("Filing date", "Reporting date"):
             result[column] = pd.to_datetime(result[column])
@@ -308,13 +325,14 @@ class Client:
             requested = list(dict.fromkeys(item.upper() for item in _parse_symbols(series_ids)))
         except (TypeError, AttributeError):
             raise ValueError("Supply FRED series IDs as text") from None
-        source = self._source("fred")
+        _, source = self._resolve_provider("fred")
         frames = [await source.observations(item, start, end, frequency) for item in requested]
         return pd.concat(frames, axis=1, sort=False).sort_index()
 
     async def fred_info(self, series_id):
         """Return the public FRED metadata for one series."""
-        return await self._source("fred").info(series_id)
+        _, source = self._resolve_provider("fred_info")
+        return await source.info(series_id)
 
     async def write_financials(self, data, *, target, transpose=True):
         """Write a financial statement to Excel, with measures as rows by default."""
@@ -438,7 +456,7 @@ class Client:
         values = _return_series(fd[column], symbols, type, excel_output=_excel_output)
         return pd.DataFrame({display_name: values}, index=fd.index, dtype=dtype)
 
-    async def history(self, symbol, *, start, end, frequency="d", provider=None,
+    async def history(self, symbol, *, start, end, frequency="d",
                       on_error="raise"):
         """Return history for one or more symbols, with optional per-symbol errors."""
         if on_error not in ("raise", "collect"):
@@ -451,8 +469,7 @@ class Client:
             raise ValueError("start must precede end")
         if frequency not in ("d", "w", "m"):
             raise ValueError("frequency must be d, w or m")
-        name = self._provider_name(provider, DEFAULT_MARKET_PROVIDER)
-        source = self._source(name)
+        name, source = self._resolve_provider("history")
 
         frames = {}
         errors = {}

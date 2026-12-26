@@ -20,7 +20,7 @@ class FinancialTests(IsolatedAsyncioTestCase):
                 return json.dumps({'timeseries': {'error': None, 'result': [{key: rows}]}})
             yield fetch
 
-        client = Client()
+        client = Client(provider="yahoo")
         cases = (
             ('balance_sheet', 'q', 'quarterly', 'TotalAssets'),
             ('cash_flow', 'ttm', 'trailing', 'OperatingCashFlow'),
@@ -30,7 +30,7 @@ class FinancialTests(IsolatedAsyncioTestCase):
                 with self.subTest(statement=statement):
                     calls = []
                     result = await client.financials(
-                        'AAPL', statement=statement, frequency=frequency, provider='yahoo',
+                        'AAPL', statement=statement, frequency=frequency,
                         start='2024-01-01', end='2025-01-01',
                     )
                     self.assertEqual(list(result.columns), list(f.STATEMENTS[statement]))
