@@ -8,8 +8,7 @@ and [Yahoo Finance](https://finance.yahoo.com/) (testing purpose). The library a
 365's linked financial data through the Excel provider.
 
 > **Development status**
-> Findatrix is in early development. The public API may change between
-> releases before 1.0.0.
+> Findatrix is in early development. The public API may change between releases.
 
 ## Install
 
@@ -83,7 +82,8 @@ client.provider = None  # Restore method-specific defaults
 ```
 
 Both clients validate provider names on assignment. With `provider=None`,
-market data and instrument fields use Alpaca, financial statements and filings
+market data and instrument fields use Alpaca when both its key and secret
+are configured, otherwise Yahoo Finance. Financial statements and filings
 use SEC EDGAR, and economic series use FRED. A selected provider applies to
 all retrieval methods. Unsupported methods raise `DataError`.
 
@@ -174,7 +174,7 @@ Findatrix uses a configurable third-party CORS proxy by default for requests to 
 
 Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default.
 
-`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to [Alpaca Basic](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpaca-basic-setup), which connects directly using credentials from a free paper account.
+`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` use [Alpaca Basic](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpaca-basic-setup) when both Alpaca credentials are set. Otherwise, omitting the provider uses Yahoo Finance through the configured CORS proxy in xlwings Studio. Explicitly selecting `"alpaca"` requires both credentials. Findatrix never switches providers after a request fails.
 
 `FD.FINANCIALS` defaults to [SEC EDGAR](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#sec-edgar-setup), which requires no API key. [Alpha Vantage](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpha-vantage-setup) is also available with a free API key.
 

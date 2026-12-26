@@ -1,4 +1,5 @@
 import json
+import inspect
 import os
 import asyncio
 import runpy
@@ -60,6 +61,8 @@ class DropdownTests(TestCase):
                             functions = runpy.run_path(str(source))
                         else:
                             functions = runpy.run_path(udfs.__file__, run_name="findatrix._test_udfs")
+                        for name in ("price", "snapshot", "info", "history"):
+                            self.assertIsNone(inspect.signature(functions[name]).parameters["provider"].default)
                         args = functions["history"].__annotations__
                         for func, arg, choice in (
                             ("price", "provider", "alpha_vantage"), ("snapshot", "provider", "yahoo"),
@@ -293,6 +296,7 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
 class SnapshotTests(IsolatedAsyncioTestCase):
     async def test_alpaca_keeps_valid_rows_and_uses_close_before_quote_day(self):
         with (
+            patch.dict(os.environ, {"FD_ALPACA_API_KEY": "key", "FD_ALPACA_API_SECRET": "secret"}),
             patch.object(alpaca.AlpacaProvider, "price_and_time", AsyncMock(side_effect=[
                 (110, "2026-12-07T20:00:00Z"), DataError("No quote"), (75, None),
             ])),
@@ -312,6 +316,7 @@ class SnapshotTests(IsolatedAsyncioTestCase):
         bars.assert_awaited_once()
         self.assertEqual(bars.call_args.args[2].isoformat(), "2026-12-06T23:59:59-05:00")
 
+    @patch.dict(os.environ, {"FD_ALPHA_VANTAGE_API_KEY": "test-key"})
     async def test_alpha_vantage_uses_one_end_of_day_quote(self):
         with patch.object(alpha_vantage.AlphaVantageProvider, "_quote", AsyncMock(return_value={
             "05. price": "90", "07. latest trading day": "2026-12-07", "08. previous close": "100",
@@ -733,7 +738,8 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
         }}
         with patch.object(alpha_vantage.AlphaVantageProvider, "_query", return_value=payload):
             for premium in (False, True):
-                client = Client(provider="alpha_vantage", alpha_vantage_premium_data=premium)
+                client = Client(provider="alpha_vantage", alpha_vantage_api_key="key",
+                                alpha_vantage_premium_data=premium)
                 for end in ("2025-12-31", "2026-01-02"):
                     with self.subTest(premium=premium, end=end), self.assertRaisesRegex(
                         DataError, "Alpha Vantage history for AAPL starts on 2026-01-02"
@@ -821,7 +827,31 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
             await Client(provider="alpha_vantage").financials("IBM")
 
 
+class MarketFallbackWorksheetTests(IsolatedAsyncioTestCase):
+    async def test_omitted_provider_uses_yahoo_without_credentials(self):
+        quote = {"regularMarketPrice": 100, "regularMarketTime": 1704153600, "chartPreviousClose": 99}
+        frame = pd.DataFrame([[100, 98, 90, 105, 89, 1000]],
+                             columns=["Close", "AdjClose", "Open", "High", "Low", "Volume"],
+                             index=pd.DatetimeIndex(["2024-01-02"], name="Date"))
+        with (patch.dict(os.environ, {"FD_ALPACA_API_KEY": "", "FD_ALPACA_API_SECRET": ""}),
+              patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value=quote)),
+              patch("findatrix.providers.yahoo.YahooProvider.history", AsyncMock(return_value=frame))):
+            self.assertEqual((await udfs.price("IBM"))[1][-1], 100)
+            self.assertEqual((await udfs.snapshot("IBM"))[1][-1], "OK")
+            self.assertIn(["regularMarketPrice", 100], await udfs.info("IBM"))
+            self.assertEqual((await udfs.history("IBM", "2024-01-01", "2024-01-03"))[1][2], 100)
+            for fn, args in [(udfs.price, ()), (udfs.snapshot, ()), (udfs.info, ()),
+                             (udfs.history, ("2024-01-01", "2024-01-03"))]:
+                with self.subTest(fn=fn.__name__), self.assertRaisesRegex(DataError, "FD_ALPACA_API_KEY"):
+                    await fn("IBM", *args, provider="alpaca")
+
+
 class AlpacaWorksheetTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        credentials = patch.dict(os.environ, {"FD_ALPACA_API_KEY": "key", "FD_ALPACA_API_SECRET": "secret"})
+        credentials.start()
+        self.addCleanup(credentials.stop)
+
     async def test_paid_sip_settings_and_client_overrides(self):
         now = datetime(2024, 1, 2, 16, tzinfo=timezone.utc)
         trade = {"trades": {"AAPL": {"p": 123.5, "t": "2024-01-02T15:59:00Z"}}}

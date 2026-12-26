@@ -64,7 +64,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.book = MagicMock()
         self.book.flush = AsyncMock()
         self.sheet = self.book.sheets.add.return_value
-        self.client = Client(provider="excel", chunk_days=2, providers={"excel": ExcelProvider(self.book)})
+        self.client = Client(provider="excel", chunk_days=2, alpaca_api_key="key", alpaca_api_secret="secret", providers={"excel": ExcelProvider(self.book)})
 
     async def test_yahoo_first_trade_uses_exchange_date_and_full_request(self):
         def response(dates):
@@ -320,7 +320,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
 
 class PriceTests(unittest.IsolatedAsyncioTestCase):
     async def test_default_providers_and_reset(self):
-        client = Client()
+        client = Client(alpaca_api_key="key", alpaca_api_secret="secret")
         alpaca = client.providers["alpaca"]
         edgar = client.providers["edgar"]
         yahoo = client.providers["yahoo"]

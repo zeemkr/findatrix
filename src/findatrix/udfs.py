@@ -8,14 +8,14 @@ import json
 from math import isfinite
 from numbers import Real
 from os import getenv
-from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args, get_origin
 
 import pandas as pd
 import xlwings as xw
 from xlwings import arg, func, script
 
 from .core import (
-    DEFAULT_MARKET_PROVIDER, DEFAULT_SEC_PROVIDER, Client,
+    DEFAULT_FINANCIALS_PROVIDER, Client,
     _history_rows, _info_rows, _parse_symbols, _utc_time, _validate_returns,
 )
 from .providers.base import DataError
@@ -30,6 +30,8 @@ else:
     Caller = getattr(xw, "Caller", object)
 
 FilingType = Literal["all", "8-k", "10-k", "10-q", "proxy", "ownership"]
+# Keep Literal metadata for Studio while distinguishing omission from explicit Alpaca.
+_OMITTED_PROVIDER = cast(Any, None)
 _OMITTED_CALLER = cast(Caller, None)
 _filing_link_ranges = {}
 _latest_plot_updates = {}
@@ -60,7 +62,7 @@ FinancialFrequency = Annotated[
 
 
 def _market_client(provider):
-    if provider not in ("alpaca", "alpha_vantage", "yahoo"):
+    if provider is not None and provider not in ("alpaca", "alpha_vantage", "yahoo"):
         raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
     return Client(provider=provider)
 
@@ -119,25 +121,25 @@ def _windows_dropdowns(function):
 
 
 @func(namespace="fd", name="PRICE")
-@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
-async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch market prices and spill Symbol, Time, and Price."""
     client = _market_client(provider)
-    source = client.providers[provider]
+    name, source = client._resolve_provider("price")
     rows = [["Symbol", "Time", "Price"]]
     for symbol in _worksheet_symbols(symbols):
-        quote, stamp = await client._price(source, provider, symbol, with_time=True)
+        quote, stamp = await client._price(source, name, symbol, with_time=True)
         rows.append([symbol, _utc_time(stamp), quote])
     return rows
 
 
 @func(namespace="fd", name="SNAPSHOT")
-@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
-async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Spill a market watchlist. Format Daily Change as a percentage in Excel."""
     data = await _market_client(provider).snapshot(_worksheet_symbols(symbols))
     values = data.astype(object).where(data.notna(), None)
@@ -145,25 +147,25 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 
 
 @func(namespace="fd", name="INFO")
-@arg("provider", doc="Choose alpaca (default), alpha_vantage, edgar, or yahoo.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
 @arg("symbol", ndim=2, doc="One market symbol or an SEC CIK for SEC EDGAR.")
 @_windows_dropdowns
-async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch asset or quote information and spill Field and Value."""
     client = _sec_client() if provider == "edgar" else _market_client(provider)
     fields = await client.fields(_worksheet_symbol(symbol))
-    if provider == "alpaca":
+    if provider in (None, "alpaca") and "Time" in fields:
         fields["Time"] = _utc_time(fields["Time"])
     return _info_rows(fields)
 
 
 @func(namespace="fd", name="HISTORY")
-@arg("provider", doc="Choose alpaca (default), alpha_vantage, or yahoo.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
 @arg("frequency", doc="d = Daily (default), w = Weekly, m = Monthly.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def history(symbols, start, end, frequency: HistoryFrequency = "d",
-                  provider: Literal["alpaca", "alpha_vantage", "yahoo"] = DEFAULT_MARKET_PROVIDER):
+                  provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch price history with an exclusive end date."""
     client = _market_client(provider)
     requested = _worksheet_symbols(symbols)
@@ -254,7 +256,7 @@ async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
 @_windows_dropdowns
 async def financials(symbol, statement: FinancialStatement = "income",
                      frequency: FinancialFrequency = "a", start=None, end=None,
-                     provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_SEC_PROVIDER,
+                     provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_FINANCIALS_PROVIDER,
                      fields: Literal["default", "all"] = "default"):
     """Fetch financial statements with measures as rows."""
     if provider == "edgar":

@@ -18,15 +18,13 @@ from .providers.yahoo import YahooProvider
 from .providers.yahoo_transport import CONFIGURED_YAHOO_PROXY, _proxy_prefix, default_yahoo_proxy
 
 DEFAULT_MARKET_PROVIDER = "alpaca"
-DEFAULT_SEC_PROVIDER = "edgar"
+FALLBACK_MARKET_PROVIDER = "yahoo"
+_MARKET_METHODS = ("fields", "field_names", "price", "snapshot", "history")
+DEFAULT_FINANCIALS_PROVIDER = "edgar"
 DEFAULT_PROVIDERS = {
-    "fields": DEFAULT_MARKET_PROVIDER,
-    "field_names": DEFAULT_MARKET_PROVIDER,
-    "price": DEFAULT_MARKET_PROVIDER,
-    "snapshot": DEFAULT_MARKET_PROVIDER,
-    "history": DEFAULT_MARKET_PROVIDER,
-    "financials": DEFAULT_SEC_PROVIDER,
-    "filings": DEFAULT_SEC_PROVIDER,
+    **dict.fromkeys(_MARKET_METHODS, DEFAULT_MARKET_PROVIDER),
+    "financials": DEFAULT_FINANCIALS_PROVIDER,
+    "filings": DEFAULT_FINANCIALS_PROVIDER,
     "fred": "fred",
     "fred_info": "fred",
 }
@@ -217,6 +215,13 @@ class Client:
     def _resolve_provider(self, method):
         name = DEFAULT_PROVIDERS[method] if self.provider is None else self.provider
         source = self._source(name)
+        if method in _MARKET_METHODS:
+            check = getattr(source, "has_credentials", None)
+            if callable(check) and not check():
+                if self.provider is not None or name == FALLBACK_MARKET_PROVIDER:
+                    raise DataError(getattr(source, "credential_error", f"Missing credentials for {name}"))
+                name = FALLBACK_MARKET_PROVIDER
+                source = self._source(name)
         operation = {"fred": "observations", "fred_info": "info"}.get(method, method)
         if not callable(getattr(source, operation, None)):
             raise DataError(f"Provider {name!r} does not support {method}()")

@@ -1,6 +1,6 @@
 # API and provider guide
 
-Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca, financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
+Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
 
 In regular desktop Python, create `SyncClient()` or `SyncClient(provider="...")` and call its methods directly. With `Client`, await the same retrieval methods. The available methods
 depend on the provider. The synchronous client uses the same credentials,
@@ -10,6 +10,14 @@ contexts with an active event loop, use the async `Client`. In desktop Python,
 connect directly over HTTPS without an API key.
 
 ### Selecting a provider
+
+With `client.provider = None`, both clients check Alpaca credentials at call time for `price()`, `snapshot()`, `history()`, `fields()`, and `field_names()`. Constructor arguments take precedence over environment variables for each credential. If either the key or secret is missing or blank, the call uses Yahoo Finance. This leaves `client.provider` and `DEFAULT_PROVIDERS` unchanged.
+
+Explicitly selecting a provider in the constructor, on the client, or in an Excel formula disables fallback. Missing Alpaca credentials or a missing Alpha Vantage key then raise `DataError`. Rejected credentials, rate limits and request errors never trigger a provider switch.
+
+The market defaults are defined in `findatrix.core` as `DEFAULT_MARKET_PROVIDER = "alpaca"` and `FALLBACK_MARKET_PROVIDER = "yahoo"`. If a market method defaults to Alpha Vantage, the same check uses its API key. Yahoo requires no key. Financial statements, filings and FRED do not use this fallback.
+
+Custom market providers can implement a synchronous `has_credentials()` returning a boolean. Findatrix checks it before requesting data. A provider without this method handles its own authentication.
 
 Both clients validate names against their registered providers, including custom providers. An unknown name raises `ValueError` and leaves the selection unchanged. Selecting a provider applies to all retrieval methods, including `fred()` and `fred_info()`. Unsupported methods raise `DataError`. Plotting and returns use local data.
 
@@ -32,9 +40,9 @@ See [Paid plans and API key setup](paid-provider-setup.md) for enrollment, crede
 
 ### Credentials and Pyodide
 
-Findatrix 0.1.2 uses the same `Client()` in Python, Pyodide and xlwings Studio.
-When upgrading, move `book`, `stock_cells` and `price_field` to the Excel provider.
-Remove Yahoo `use_webservice()` calls. Findatrix selects the connection automatically.
+Findatrix uses the same `Client()` in Python, Pyodide and xlwings Studio.
+Configure `book`, `stock_cells` and `price_field` on the Excel provider.
+Findatrix selects the Yahoo connection automatically.
 Both `Client` and `SyncClient` resolve each credential independently. An explicit value
 takes precedence over the environment. Omit it or pass `None` to use the environment,
 then the provider default if one exists.
@@ -120,7 +128,7 @@ These methods are async and use xlwings Studio workbook ranges.
 
 ### Excel worksheet functions
 
-`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to `"alpaca"` and also accept `"alpha_vantage"` or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.
+`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` use Alpaca when both `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET` are set. Otherwise, omitting the provider selects Yahoo Finance. You can also specify `"alpaca"`, `"alpha_vantage"`, or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.
 
 Yahoo Finance formulas always use a third-party CORS proxy, including on Windows. **Your queries and the returned data are visible to the proxy server.** The default proxy is `https://proxy.cors.dev/`. Set `FD_CORS_PROXY` as a **Local** environment variable in xlwings Studio to share a proxy across Yahoo, EDGAR and FRED. `FD_YAHOO_PROXY`, `FD_EDGAR_PROXY` and `FD_FRED_PROXY` override it for their respective providers. Missing or blank values fall through to the next setting and then to the built-in default. Restart the add-in after changing variables. Use an HTTPS URL prefix that accepts the Yahoo request URL appended to it. Alpaca and Alpha Vantage connect directly.
 
@@ -149,7 +157,7 @@ Enter supported choices as quoted text. Argument descriptions list the choices. 
 
 `FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. The `provider` argument description lists the supported providers. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
 
-`=FD.SNAPSHOT(A2:A10)` returns one row per ticker and defaults to Alpaca. It also accepts `"alpha_vantage"` and `"yahoo"`. Format **Daily Change** as Percentage in Excel. Its value is `Price / Previous Close - 1`. **Time** shows UTC for timestamped quotes and the trading date for Alpha Vantage. Alpaca looks up the daily close before the quote's trading date. A missing value or quote error appears in **Status** for that ticker, so other rows can still return data. Alpha Vantage starts snapshot requests at least 1.1 seconds apart and honors slower configured limits.
+`=FD.SNAPSHOT(A2:A10)` returns one row per ticker using the same market provider selection as `FD.PRICE`. Format **Daily Change** as Percentage in Excel. Its value is `Price / Previous Close - 1`. **Time** shows UTC for timestamped quotes and the trading date for Alpha Vantage. Alpaca looks up the daily close before the quote's trading date. A missing value or quote error appears in **Status** for that ticker, so other rows can still return data. Alpha Vantage starts snapshot requests at least 1.1 seconds apart and honors slower configured limits.
 
 The workbook script calls `Client.snapshot()` and writes its DataFrame directly. Use `SyncClient.snapshot()` in blocking Python. [Snapshot workbook script](../examples/market_snapshot.py)
 

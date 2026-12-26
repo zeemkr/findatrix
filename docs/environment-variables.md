@@ -71,6 +71,8 @@ For a temporary setting, assign `os.environ["FD_EDGAR_USER_AGENT"] = "Example Re
 
 ## Credentials and identification
 
+If neither the Excel formula nor the Python client selects a provider, prices, snapshots, history and instrument fields use Alpaca when both credentials are present. A missing or blank key or secret selects Yahoo Finance, which uses a CORS proxy in xlwings Studio. Explicit provider selections never fall back.
+
 Where a matching option exists, `Client` and `SyncClient` use an explicit constructor value first, then the environment variable, then the provider default. Keep secrets out of source control, shared notebooks, and worksheet cells.
 
 | Variable | When to set it |

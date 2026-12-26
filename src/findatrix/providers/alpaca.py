@@ -12,6 +12,7 @@ from .direct_http import get_json
 from .request_pacing import RequestPacer
 
 
+MISSING_CREDENTIALS = "Set FD_ALPACA_API_KEY and FD_ALPACA_API_SECRET for Alpaca Basic"
 HOST = "data.alpaca.markets"
 PAPER_HOST = "paper-api.alpaca.markets"
 SIP_DELAY = timedelta(minutes=16)
@@ -19,16 +20,26 @@ BAR_COLUMNS = {"o": "Open", "h": "High", "l": "Low", "c": "Close", "v": "Volume"
 _pacer = RequestPacer()
 
 
-async def _get_json(path, timeout, *, host=HOST, api_key=None, api_secret=None):
+def _credentials(api_key, api_secret):
     key = api_key if api_key is not None else os.getenv("FD_ALPACA_API_KEY")
     secret = api_secret if api_secret is not None else os.getenv("FD_ALPACA_API_SECRET")
-    if not key or not secret:
-        raise DataError("Set FD_ALPACA_API_KEY and FD_ALPACA_API_SECRET for Alpaca Basic")
+    if not key or not key.strip() or not secret or not secret.strip():
+        return None
+    return key, secret
+
+
+async def _get_json(path, timeout, *, host=HOST, api_key=None, api_secret=None):
+    credentials = _credentials(api_key, api_secret)
+    if credentials is None:
+        raise DataError(MISSING_CREDENTIALS)
+    key, secret = credentials
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
     return await get_json(host, path, timeout, provider="Alpaca", headers=headers)
 
 
 class AlpacaProvider:
+    credential_error = MISSING_CREDENTIALS
+
     def __init__(self, timeout=30, *, api_key=None, api_secret=None, requests_per_minute=None, realtime_sip=None):
         if requests_per_minute is not None and (
             type(requests_per_minute) is not int or requests_per_minute <= 0
@@ -41,6 +52,9 @@ class AlpacaProvider:
         self.api_secret = api_secret
         self.requests_per_minute = requests_per_minute
         self.realtime_sip = realtime_sip
+
+    def has_credentials(self):
+        return _credentials(self.api_key, self.api_secret) is not None
 
     def _use_realtime_sip(self):
         if self.realtime_sip is not None:

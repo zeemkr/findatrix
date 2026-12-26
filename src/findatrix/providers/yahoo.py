@@ -65,6 +65,11 @@ def parse_chart(raw, start, end, *, symbol=None, request_end=None):
 
 
 class YahooProvider:
+    @staticmethod
+    def has_credentials():
+        """Yahoo requires no API key."""
+        return True
+
     def __init__(self, timeout=30, chunk_days=60, *, proxy=DEFAULT_YAHOO_PROXY, cors_dev_key=None):
         self.cors_dev_key = cors_dev_key
         self.timeout = timeout

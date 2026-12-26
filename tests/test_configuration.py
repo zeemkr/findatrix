@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from findatrix import Client, DataError, SyncClient
+from findatrix import DEFAULT_PROVIDERS, Client, DataError, SyncClient, udfs
 from findatrix.providers import alpaca, alpha_vantage, sec_edgar
 from findatrix.providers.cors_proxy import cors_dev_headers
 
@@ -55,3 +55,94 @@ class ConfigurationTests(unittest.IsolatedAsyncioTestCase):
             client = SyncClient(provider="alpha_vantage", alpha_vantage_api_key="explicit")
             client.price("IBM")
             self.assertEqual(parse_qs(urlsplit(fetch.await_args.args[1]).query)["apikey"], ["explicit"])
+
+
+class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        env = patch.dict("os.environ", {"FD_ALPACA_API_KEY": "", "FD_ALPACA_API_SECRET": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    async def test_market_defaults_and_explicit_selection(self):
+        client = Client()
+        market = ("price", "snapshot", "history", "fields", "field_names")
+        for method in market:
+            self.assertEqual(client._resolve_provider(method)[0], "yahoo")
+        self.assertIsNone(client.provider)
+        self.assertEqual(client._resolve_provider("financials")[0], "edgar")
+        self.assertEqual(client._resolve_provider("fred")[0], "fred")
+        client.provider = "alpaca"
+        for method in market:
+            with self.assertRaisesRegex(DataError, "FD_ALPACA_API_KEY"):
+                client._resolve_provider(method)
+        client.provider = None
+        with patch.object(client.providers["yahoo"], "price", AsyncMock(return_value=12)):
+            self.assertEqual((await client.price("AAPL")).at["AAPL", "Price"], 12)
+
+    async def test_partial_credentials_and_provider_errors(self):
+        for key, secret in [("key", None), (None, "secret"), (" ", "secret")]:
+            client = Client(alpaca_api_key=key, alpaca_api_secret=secret)
+            self.assertEqual(client._resolve_provider("history")[0], "yahoo")
+        with patch.dict("os.environ", {"FD_ALPACA_API_SECRET": "secret"}):
+            client = Client(alpaca_api_key="key")
+            with patch.object(client.providers["alpaca"], "price", AsyncMock(side_effect=DataError("denied"))), \
+                    patch.object(client.providers["yahoo"], "price", AsyncMock()) as yahoo:
+                with self.assertRaisesRegex(DataError, "denied"):
+                    await client.price("AAPL")
+                yahoo.assert_not_awaited()
+        self.assertEqual(client._resolve_provider("price")[0], "yahoo")
+
+    async def test_alpha_vantage_as_market_default(self):
+        methods = ("fields", "field_names", "price", "snapshot", "history")
+        with (patch.dict(DEFAULT_PROVIDERS, dict.fromkeys(methods, "alpha_vantage")),
+              patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": " "}),
+              patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value={
+                  "regularMarketPrice": 25, "regularMarketTime": 1704153600,
+              })) as yahoo):
+            client = Client()
+            configured = Client(alpha_vantage_api_key="key")
+            for method in methods:
+                self.assertEqual(client._resolve_provider(method)[0], "yahoo")
+                self.assertEqual(configured._resolve_provider(method)[0], "alpha_vantage")
+            self.assertEqual((await udfs.price("IBM"))[1][-1], 25)
+            with self.assertRaisesRegex(DataError, "FD_ALPHA_VANTAGE_API_KEY"):
+                await udfs.price("IBM", "alpha_vantage")
+            with patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "env-key"}):
+                self.assertEqual(client._resolve_provider("price")[0], "alpha_vantage")
+                self.assertEqual(Client(alpha_vantage_api_key="")._resolve_provider("price")[0], "yahoo")
+                with patch.object(client.providers["alpha_vantage"], "price", AsyncMock(side_effect=DataError("quota"))):
+                    with self.assertRaisesRegex(DataError, "quota"):
+                        await client.price("IBM")
+            yahoo.assert_awaited_once()
+
+    def test_nonmarket_defaults_never_fall_back(self):
+        with (patch.dict(DEFAULT_PROVIDERS, financials="alpha_vantage"),
+              patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": ""})):
+            client = SyncClient()
+            with self.assertRaisesRegex(DataError, "FD_ALPHA_VANTAGE_API_KEY"):
+                client.financials("IBM")
+
+    def test_custom_market_provider_and_configurable_fallback(self):
+        class Custom:
+            def has_credentials(self):
+                return False
+
+            async def price(self, symbol):
+                raise AssertionError("Unconfigured provider should not be called")
+
+        with (patch.dict(DEFAULT_PROVIDERS, price="custom"),
+              patch("findatrix.core.FALLBACK_MARKET_PROVIDER", "alpha_vantage"),
+              patch.object(alpha_vantage.AlphaVantageProvider, "price", AsyncMock(return_value=15))):
+            client = SyncClient(providers={"custom": Custom()}, alpha_vantage_api_key="key")
+            self.assertEqual(client.price("IBM").at["IBM", "Price"], 15)
+            client.provider = "custom"
+            with self.assertRaisesRegex(DataError, "Missing credentials for custom"):
+                client.price("IBM")
+
+    def test_sync_market_fallback(self):
+        with patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value={"symbol": "IBM"})):
+            client = SyncClient()
+            self.assertEqual(client.field_names("IBM"), ["symbol"])
+            self.assertEqual(client.fields("IBM"), {"symbol": "IBM"})
+            with self.assertRaisesRegex(DataError, "FD_ALPACA_API_KEY"):
+                SyncClient(provider="alpaca").price("IBM")
