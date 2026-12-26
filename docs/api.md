@@ -118,19 +118,6 @@ These methods are async and use xlwings Studio workbook ranges.
 
 `Client.yahoo_proxy` and `Client.reset_yahoo_proxy()` configure the [Yahoo workbook proxy](#request-sizes-and-errors).
 
-### Install from a direct wheel URL
-
-Normally, use `findatrix` in xlwings Studio. If Studio reports "Can't find a pure Python 3 wheel" for Findatrix or installs an older version, you can bypass package discovery for Findatrix.
-
-1. In the workbook's `requirements.txt`, replace the Findatrix entry (such as `findatrix` or `findatrix==0.1.8`) with the single line below. Keep other packages unchanged.
-2. Save and restart xlwings Studio. Check `requirements-pinned.txt`, if available, for `findatrix==0.1.8`.
-
-```text
-https://files.pythonhosted.org/packages/13/96/8d5f907e1176964f3bdc2d74fdc0fb14bc050fd275a4af5042fd5a5e5d2b/findatrix-0.1.8-py3-none-any.whl
-```
-
-This URL pins the workbook to 0.1.8. To resume normal updates, replace it with `findatrix` and restart Studio. For another version, copy the link for its `.whl` file from [PyPI's Download files](https://pypi.org/project/findatrix/#files). Each wheel has a unique URL. See [xlwings Studio dependencies](https://studio.xlwings.org/dependencies).
-
 ### Excel worksheet functions
 
 `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` default to `"alpaca"` and also accept `"alpha_vantage"` or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.

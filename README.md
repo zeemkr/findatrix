@@ -29,9 +29,6 @@ Save the file and restart xlwings Studio to install the package and register the
 `FD.*` worksheet functions. [Findatrix on PyPI](https://pypi.org/project/findatrix/)
 
 
-If Studio cannot find the wheel or installs an older version, try the
-[direct PyPI wheel URL](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#install-from-a-direct-wheel-url).
-
 ## Python and xlwings Studio
 
 Use the async `Client` in xlwings Studio, Pyodide, or an existing event loop.
