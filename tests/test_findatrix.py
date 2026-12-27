@@ -266,7 +266,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(target.sheet.book.flush.await_count, 2)
 
     async def test_history_collect_partial_failure(self):
-        frame, errors = await self.client.history("B FAIL A FAIL", on_error="collect",
+        frame, errors = await self.client.history("B FAIL A FAIL", on_error=" CoLLeCt ",
                                                    **self.bounds)
         expected = await self.client.history("B A", **self.bounds)
         pd.testing.assert_frame_equal(frame, expected)

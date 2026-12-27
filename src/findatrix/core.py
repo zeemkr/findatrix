@@ -88,13 +88,32 @@ def _info_rows(data):
     )]
 
 
+def _option(value):
+    """Normalize option tokens without changing omitted or non-text values."""
+    return value.strip().casefold() if isinstance(value, str) else value
+
+
+def _match_option(value, choices):
+    """Keep the original spelling of registered names and worksheet headers."""
+    if not isinstance(value, str) or value in choices:
+        return value
+    key = _option(value)
+    matches = [name for name in choices if _option(name) == key]
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous option {value!r}. Use the exact name.")
+    return matches[0] if matches else value
+
+
 def _validate_returns(column, display_name, type):
+    column = _match_option(column, ("Close", "AdjClose"))
+    type = _option(type)
     if type not in ("arith", "log"):
         raise ValueError("type must be arith or log")
     if column not in ("Close", "AdjClose"):
         raise ValueError("column must be Close or AdjClose")
     if not isinstance(display_name, str) or not display_name.strip():
         raise ValueError("Supply a display name for the return column")
+    return column, type
 
 
 def _return_values(observations, type):
@@ -181,6 +200,7 @@ class Client:
     @provider.setter
     def provider(self, value: str | None):
         if value is not None:
+            value = _match_option(value, self.providers)
             self._source(value)
         self._provider = value
 
@@ -308,7 +328,10 @@ class Client:
     async def financials(self, symbol, *, statement="income", frequency="a",
                          start=None, end=None, fields=None):
         """Retrieve reported financial statement observations."""
-        _, source = self._resolve_provider("financials")
+        name, source = self._resolve_provider("financials")
+        statement, frequency = _option(statement), _option(frequency)
+        if name == "edgar" and isinstance(fields, str):
+            fields = {"all": "all", "default": None}.get(_option(fields), fields)
         return await source.financials(
             symbol, statement=statement, frequency=frequency, start=start, end=end, fields=fields
         )
@@ -316,6 +339,10 @@ class Client:
     async def filings(self, symbol, types="all", start=None, end=None):
         """Return matching SEC EDGAR filings as a DataFrame, newest first."""
         _, source = self._resolve_provider("filings")
+        if isinstance(types, str):
+            types = _option(types)
+        elif types is not None:
+            types = [_option(item) for item in types]
         rows = await source.filings(symbol, start=start, end=end, types=types)
         result = pd.DataFrame(rows, columns=FILING_COLUMNS)
         for column in ("Filing date", "Reporting date"):
@@ -331,6 +358,7 @@ class Client:
         except (TypeError, AttributeError):
             raise ValueError("Supply FRED series IDs as text") from None
         _, source = self._resolve_provider("fred")
+        frequency = _option(frequency)
         frames = [await source.observations(item, start, end, frequency) for item in requested]
         return pd.concat(frames, axis=1, sort=False).sort_index()
 
@@ -356,7 +384,8 @@ class Client:
         if column is not None:
             if not isinstance(column, str) or not column.strip():
                 raise ValueError("Supply a column name")
-            return [column]
+            headers = fd.columns.get_level_values(0).unique().tolist()
+            return [_match_option(column, headers)]
         if not isinstance(fd.columns, pd.MultiIndex) and "Symbol" not in fd:
             headers = fd.columns.tolist()
             if len(headers) > 1 and headers[0] == "Date" and all(
@@ -439,7 +468,7 @@ class Client:
     @staticmethod
     async def returns(fd, column, display_name, type="arith", *, _excel_output=False):
         """Calculate aligned returns from history data without provider requests."""
-        _validate_returns(column, display_name, type)
+        column, type = _validate_returns(column, display_name, type)
         if not isinstance(fd, pd.DataFrame):
             raise ValueError("Supply a history DataFrame")
         dtype = object if _excel_output else float
@@ -464,6 +493,7 @@ class Client:
     async def history(self, symbol, *, start, end, frequency="d",
                       on_error="raise"):
         """Return history for one or more symbols, with optional per-symbol errors."""
+        frequency, on_error = _option(frequency), _option(on_error)
         if on_error not in ("raise", "collect"):
             raise ValueError("on_error must be raise or collect")
         symbols = _parse_symbols(symbol)

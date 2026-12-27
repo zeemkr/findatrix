@@ -1,5 +1,5 @@
 """A symbol-first interface for one instrument in xlwings Studio."""
-from .core import Client
+from .core import Client, _option
 from .providers.yahoo_transport import CONFIGURED_YAHOO_PROXY
 
 
@@ -10,7 +10,7 @@ class Symbol:
             raise ValueError("Supply a symbol")
         self.symbol = symbol.strip()
         self._book = book
-        self._provider = provider
+        self._provider = _option(provider)
         self._yahoo_proxy = yahoo_proxy
         self._client = None
         self._info = None

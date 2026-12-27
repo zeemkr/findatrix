@@ -30,6 +30,8 @@ Save the file and restart xlwings Studio to install the package and register the
 
 ## Python and xlwings Studio
 
+Excel formulas, `Client`, and `SyncClient` ignore capitalization and surrounding spaces in text options. For example, `" YaHoO "` selects Yahoo Finance and `" D "` selects daily history.
+
 Use the async `Client` in xlwings Studio, Pyodide, or an existing event loop.
 For Excel data, create `client = Client(provider="excel")` and assign
 `client.providers["excel"].book = book`. This requires a qualifying Microsoft 365

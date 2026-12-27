@@ -16,7 +16,7 @@ from xlwings import arg, func, script
 
 from .core import (
     DEFAULT_FINANCIALS_PROVIDER, Client,
-    _history_rows, _info_rows, _parse_symbols, _utc_time, _validate_returns,
+    _history_rows, _info_rows, _option, _parse_symbols, _utc_time, _validate_returns,
 )
 from .providers.base import DataError
 from .providers.fred import FredFrequency
@@ -62,6 +62,7 @@ FinancialFrequency = Annotated[
 
 
 def _market_client(provider):
+    provider = _option(provider)
     if provider is not None and provider not in ("alpaca", "alpha_vantage", "yahoo"):
         raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
     return Client(provider=provider)
@@ -152,6 +153,7 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 @_windows_dropdowns
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch asset or quote information and spill Field and Value."""
+    provider = _option(provider)
     client = _sec_client() if provider == "edgar" else _market_client(provider)
     fields = await client.fields(_worksheet_symbol(symbol))
     if provider in (None, "alpaca") and "Time" in fields:
@@ -259,6 +261,7 @@ async def financials(symbol, statement: FinancialStatement = "income",
                      provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_FINANCIALS_PROVIDER,
                      fields: Literal["default", "all"] = "default"):
     """Fetch financial statements with measures as rows."""
+    provider, fields = _option(provider), _option(fields)
     if provider == "edgar":
         client = _sec_client()
     elif provider in ("alpha_vantage", "yahoo"):
@@ -400,7 +403,7 @@ async def returns(
     ] = "arith",
 ):
     """Calculate returns from a history spill, restarting at each symbol."""
-    _validate_returns(column, display_name, type)
+    column, type = _validate_returns(column, display_name, type)
     if not fd or not {"Symbol", column}.issubset(fd[0]):
         raise ValueError("Pass the FD.HISTORY spill, such as A1#, with its header row")
     header, *rows = fd

@@ -9,6 +9,12 @@ contexts with an active event loop, use the async `Client`. In desktop Python,
 `SyncClient(provider="yahoo")` and `Client(provider="yahoo")`
 connect directly over HTTPS without an API key.
 
+### Text options
+
+Text options in Excel, `Client`, and `SyncClient` ignore capitalization and leading or trailing spaces. For example, `=FD.PRICE(A2," YaHoO ")` and `SyncClient(provider=" YaHoO ").price("AAPL")` both select Yahoo Finance.
+
+This applies to providers, frequencies, statements, EDGAR field modes, filing types, return types, return and plot column selectors, and `on_error`. For example, `" adjclose "` selects `AdjClose`. Internal spaces still matter. Use exact names for raw provider fields. Display names and output headers keep their original spelling.
+
 ### Selecting a provider
 
 With `client.provider = None`, both clients check Alpaca credentials at call time for `price()`, `snapshot()`, `history()`, `fields()`, and `field_names()`. Constructor arguments take precedence over environment variables for each credential. If either the key or secret is missing or blank, the call uses Yahoo Finance. This leaves `client.provider` and `DEFAULT_PROVIDERS` unchanged.

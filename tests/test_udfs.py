@@ -19,6 +19,37 @@ from findatrix.providers import alpaca, alpha_vantage, fred, sec_edgar, yahoo_tr
 from findatrix.udfs import returns
 
 
+class TextOptionTests(TestCase):
+    def test_provider_selection_and_reset(self):
+        for cls in (Client, SyncClient):
+            client = cls(provider="  YaHoO ")
+            self.assertEqual(client.provider, "yahoo")
+            client.provider = " AlPhA_Vantage "
+            self.assertEqual(client.provider, "alpha_vantage")
+            with self.assertRaises(ValueError):
+                client.provider = "  "
+            self.assertEqual(client.provider, "alpha_vantage")
+            client.provider = None
+            self.assertIsNone(client.provider)
+
+    def test_financial_options_preserve_raw_fields(self):
+        source = AsyncMock()
+        client = SyncClient(providers={"edgar": source})
+        for value, expected in [(" ALL ", "all"), (" Default ", None), ("NetIncome", "NetIncome")]:
+            client.financials("AAPL", statement=" InCome ", frequency=" Q ", fields=value)
+            source.financials.assert_awaited_with(
+                "AAPL", statement="income", frequency="q", fields=expected, start=None, end=None,
+            )
+
+    def test_column_lookup_preserves_headers_and_labels(self):
+        frame = pd.DataFrame({"AdjClose": [1, 2], "My Series": [2, 3]})
+        self.assertEqual(Client._plot_columns(frame, " MY series "), ["My Series"])
+        result = SyncClient().returns(frame, " adjCLOSE ", " My Label ", " ARITH ")
+        self.assertEqual(result.columns.tolist(), [" My Label "])
+        self.assertEqual(result.iloc[1, 0], 1)
+        self.assertEqual(frame.columns.tolist(), ["AdjClose", "My Series"])
+
+
 class DropdownTests(TestCase):
     def test_only_opted_in_windows_registers_dropdowns(self):
         source = Path(__file__).resolve().parents[1] / "examples" / "source_udfs.py"
@@ -215,7 +246,7 @@ class FredTests(TestCase):
     def test_sync_client_requests_fred_aggregation_and_exclusive_end(self):
         csv = "observation_date,DGS10\n2025-01-01,4.63\n2025-02-01,4.45\n"
         with patch.object(fred, "get_text", AsyncMock(return_value=csv)) as fetch:
-            frame = SyncClient(provider="fred").fred("dgs10", "2025-01-01", "2025-02-01", "m")
+            frame = SyncClient(provider="fred").fred("dgs10", "2025-01-01", "2025-02-01", " M ")
         host, url, _ = fetch.call_args.args
         self.assertEqual(host, fred.HOST)
         self.assertEqual(parse_qs(urlsplit(url).query), {
@@ -394,7 +425,7 @@ class ReturnTests(IsolatedAsyncioTestCase):
     async def test_log_returns_use_selected_adjusted_close(self):
         history = [["Symbol", "Close", "AdjClose"], ["AAPL", 100, 80],
                    ["AAPL", 110, 96], ["AAPL", 99, 86.4]]
-        result = await returns(history, "AdjClose", "Adjusted return", "log")
+        result = await returns(history, " adjClose ", "Adjusted return", " LOG ")
         self.assertEqual(result[:2], [["Adjusted return"], [""]])
         self.assertAlmostEqual(result[2][0], log(1.2))
         self.assertAlmostEqual(result[3][0], log(0.9))
@@ -466,7 +497,7 @@ class YahooWorksheetTests(IsolatedAsyncioTestCase):
             history = await udfs.history("AAPL, MSFT", "2024-01-01", "2024-02-01", provider="yahoo")
             statement = await udfs.financials("AAPL", "cash_flow", start="2024-01-01",
                                               end="2024-02-01", provider="yahoo")
-            serial_history = await udfs.history("AAPL, MSFT", 45292, 45323.0, provider="yahoo")
+            serial_history = await udfs.history("AAPL, MSFT", 45292, 45323.0, " D ", provider=" YaHoo ")
             serial_statement = await udfs.financials("AAPL", "cash_flow", start=45292,
                                                      end=45323.0, provider="yahoo")
         self.assertEqual(history[0], ["Symbol", "Date", "Close", "AdjClose", "Open", "High", "Low", "Volume"])
@@ -549,7 +580,7 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             sec_edgar, "_cache", sec_edgar.OrderedDict()
         ), patch.object(sec_edgar, "get_json", AsyncMock(return_value=entity)) as fetch:
             client = Client(provider="edgar")
-            result = await client.filings(320193, ["OWNERSHIP", "10-k"], "2024-01-01", "2025-01-01")
+            result = await client.filings(320193, [" OWNERSHIP ", " 10-k "], "2024-01-01", "2025-01-01")
             sync = SyncClient(provider="edgar")
             annual = await asyncio.to_thread(sync.filings, "CIK0000320193", types="10-K", **options)
         self.assertEqual(result["Form type"].tolist(), ["4", "10-K"])
@@ -633,7 +664,7 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             sec_edgar, "get_text", AsyncMock(side_effect=fetch_report)
         ) as fetch:
             rows = await udfs.financials("CIK320193", statement="cash_flow", **options)
-            info = dict((await udfs.info([["CIK320193"]], "edgar"))[1:])
+            info = dict((await udfs.info([["CIK320193"]], " EdGar "))[1:])
             client = Client(provider="edgar")
             result = await client.financials("CIK320193", **options)
             selected = await client.fields("CIK320193", ["name", "cik"])
@@ -715,8 +746,8 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
                     ("AAPL", "income"), ("CIK0000320193", "balance_sheet"), ("AAPL", "cash_flow"),
                 ]
             ))
-            quarterly = await udfs.financials("AAPL", "income", "q",
-                                             "2024-01-01", "2025-01-01", "edgar")
+            quarterly = await udfs.financials("AAPL", " IncOme ", " Q ",
+                                             "2024-01-01", "2025-01-01", " EdGar ", " Default ")
             quarterly_cash = await udfs.financials("AAPL", "cash_flow", "q",
                                                   "2024-01-01", "2025-01-01", "edgar")
         self.assertEqual(len(calls), 2)
