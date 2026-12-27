@@ -185,8 +185,8 @@ class SecEdgarProvider:
     async def field_names(self, symbol):
         return list(await self.fields(symbol))
 
-    async def filings(self, symbol, *, start=None, end=None, types=()):
-        start, end, filters = filing_options(start, end, types)
+    async def filings(self, symbol, *, start=None, end=None, forms=()):
+        start, end, filters = filing_options(start, end, forms)
         if isinstance(symbol, Integral) and not isinstance(symbol, bool) and 1 <= symbol <= 9_999_999_999:
             symbol = str(symbol)
         if not isinstance(symbol, str):

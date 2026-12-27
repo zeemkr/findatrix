@@ -66,9 +66,9 @@ class SyncClient:
         return _run(self._client.financials, symbol, statement=statement, frequency=frequency,
                     start=start, end=end, fields=fields)
 
-    def filings(self, symbol, types="all", start=None, end=None):
+    def filings(self, symbol, forms="all", start=None, end=None):
         """Return matching SEC EDGAR filings as a DataFrame, newest first."""
-        return _run(self._client.filings, symbol, start=start, end=end, types=types)
+        return _run(self._client.filings, symbol, start=start, end=end, forms=forms)
 
     def fred(self, series_ids, start=None, end=None, frequency="native"):
         """Return FRED series aligned on the union of observation dates."""

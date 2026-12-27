@@ -333,7 +333,7 @@ class PriceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.price("AAPL")).at["AAPL", "Price"], 42)
             self.assertEqual((await client.financials("AAPL")).at[0, "Revenue"], 10)
             self.assertTrue((await client.filings("AAPL")).empty)
-            filings.assert_awaited_once_with("AAPL", start=None, end=None, types="all")
+            filings.assert_awaited_once_with("AAPL", start=None, end=None, forms="all")
             client.provider = "yahoo"
             self.assertEqual((await client.price("AAPL")).at["AAPL", "Price"], 43)
             client.provider = None

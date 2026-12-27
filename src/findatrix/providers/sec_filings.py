@@ -23,7 +23,7 @@ _PROXY = re.compile(r"(?:DEF(?:A|M|R|S)?|PRE(?:A|M|R|S)?|DEFC|PREC)\s*14[AC]")
 _ACCESSION = re.compile(r"[0-9]{10}-[0-9]{2}-[0-9]{6}")
 
 
-def filing_options(start, end, types):
+def filing_options(start, end, forms):
     end = end if end is not None else datetime.now(timezone.utc).date() + timedelta(days=1)
     end = date.fromisoformat(end) if isinstance(end, str) else end
     start = date.fromisoformat(start) if isinstance(start, str) else start
@@ -32,14 +32,14 @@ def filing_options(start, end, types):
     start = start if start is not None else end - timedelta(days=365)
     if start >= end:
         raise ValueError("start must precede end")
-    if isinstance(types, str):
-        types = (types,)
+    if isinstance(forms, str):
+        forms = (forms,)
     filters = [value.strip().lower() if isinstance(value, str) else ""
-               for value in types if value not in (None, "", 0)]
+               for value in forms if value not in (None, "", 0)]
     if not filters or filters[0] == "all":
         return start, end, TYPES
     if any(value not in TYPES for value in filters):
-        raise ValueError("Choose 8-k, 10-k, 10-q, proxy, ownership, or all as the first type")
+        raise ValueError("Choose 8-k, 10-k, 10-q, proxy, ownership, or all as the first form")
     return start, end, set(filters)
 
 

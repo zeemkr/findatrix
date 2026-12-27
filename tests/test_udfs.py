@@ -98,7 +98,7 @@ class DropdownTests(TestCase):
                         for func, arg, choice in (
                             ("price", "provider", "alpha_vantage"), ("snapshot", "provider", "yahoo"),
                             ("info", "provider", "edgar"), ("history", "frequency", "Daily"),
-                            ("fred", "frequency", "bwem"), ("filings", "type", "ownership"),
+                            ("fred", "frequency", "bwem"), ("filings", "form", "ownership"),
                             ("financials", "statement", "balance_sheet"), ("financials", "fields", "all"),
                             ("financials", "frequency", "Trailing twelve months"), ("returns", "column", "AdjClose"),
                             ("returns", "type", "log"),
@@ -580,9 +580,9 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             sec_edgar, "_cache", sec_edgar.OrderedDict()
         ), patch.object(sec_edgar, "get_json", AsyncMock(return_value=entity)) as fetch:
             client = Client(provider="edgar")
-            result = await client.filings(320193, [" OWNERSHIP ", " 10-k "], "2024-01-01", "2025-01-01")
+            result = await client.filings(320193, forms=[" OWNERSHIP ", " 10-k "], **options)
             sync = SyncClient(provider="edgar")
-            annual = await asyncio.to_thread(sync.filings, "CIK0000320193", types="10-K", **options)
+            annual = await asyncio.to_thread(sync.filings, "CIK0000320193", forms="10-K", **options)
         self.assertEqual(result["Form type"].tolist(), ["4", "10-K"])
         self.assertTrue(pd.isna(result.at[0, "Reporting date"]))
         self.assertEqual(annual["Filing date"].tolist(), [pd.Timestamp("2024-11-01")])
@@ -609,7 +609,7 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             sec_edgar, "get_json", AsyncMock(side_effect=[tickers, issuer, {}])
         ) as fetch:
             reports = await udfs.filings("aapl", "10-K", "2024-01-01", "2025-01-01")
-            proxies = await udfs.filings("aapl", "pRoXy", "2024-01-01", "2025-01-01")
+            proxies = await udfs.filings("aapl", form="pRoXy", start="2024-01-01", end="2025-01-01")
             all_rows = await udfs.filings([[320193]], start=45292, end=45658)
             ownership = await udfs.filings("AAPL", "ownership", 45292, 45658)
             with self.assertRaisesRegex(DataError, "no verified company record"):

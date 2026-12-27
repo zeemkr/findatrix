@@ -336,14 +336,14 @@ class Client:
             symbol, statement=statement, frequency=frequency, start=start, end=end, fields=fields
         )
 
-    async def filings(self, symbol, types="all", start=None, end=None):
+    async def filings(self, symbol, forms="all", start=None, end=None):
         """Return matching SEC EDGAR filings as a DataFrame, newest first."""
         _, source = self._resolve_provider("filings")
-        if isinstance(types, str):
-            types = _option(types)
-        elif types is not None:
-            types = [_option(item) for item in types]
-        rows = await source.filings(symbol, start=start, end=end, types=types)
+        if isinstance(forms, str):
+            forms = _option(forms)
+        elif forms is not None:
+            forms = [_option(item) for item in forms]
+        rows = await source.filings(symbol, start=start, end=end, forms=forms)
         result = pd.DataFrame(rows, columns=FILING_COLUMNS)
         for column in ("Filing date", "Reporting date"):
             result[column] = pd.to_datetime(result[column])

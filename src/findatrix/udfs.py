@@ -355,10 +355,10 @@ async def clear_removed_filing_links(book: xw.BookAsync, event: xw.Event):
 
 @func(namespace="fd", name="FILINGS")
 @arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
-@arg("type", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
+@arg("form", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
 @_windows_dropdowns
-async def filings(symbol, type: FilingType = "all", start=None, end=None,
+async def filings(symbol, form: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
     """List SEC filings and official document URLs, newest first."""
     cik = symbol
@@ -372,7 +372,7 @@ async def filings(symbol, type: FilingType = "all", start=None, end=None,
         ticker = _worksheet_symbol(symbol)
     rows = await SecEdgarProvider(use_proxy=True).filings(
         ticker, start=_worksheet_date(start) if start else None,
-        end=_worksheet_date(end) if end else None, types=type,
+        end=_worksheet_date(end) if end else None, forms=form,
     )
     result = [list(FILING_COLUMNS), *rows]
     if hyperlink and caller is not None:

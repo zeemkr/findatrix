@@ -95,7 +95,7 @@ The methods below are available on both clients. See the [provider compatibility
 | `snapshot(symbols)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
 | `history(symbol, *, start, end, frequency="d", on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `AdjClose` contains only missing values. |
 | `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
-| `filings(symbol, types="all", start=None, end=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
+| `filings(symbol, forms="all", start=None, end=None)` | EDGAR ticker or CIK. Accepts one category or an iterable of categories. | DataFrame of filing records, newest first. |
 | `fred(series_ids, start=None, end=None, frequency="native")` | One or more FRED series IDs and optional date bounds and frequency. | DataFrame aligned on the union of observation dates, with one column per series ID. |
 | `fred_info(series_id)` | One FRED series ID. | Field / Value DataFrame from the public Table Data page. |
 
@@ -145,7 +145,7 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 | `FD.SNAPSHOT(symbols, [provider])` | `Symbol`, `Price`, `Time`, `Previous Close`, `Daily Change`, `Status` |
 | `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Close`, `AdjClose`, `Open`, `High`, `Low`, `Volume` |
 | `FD.FINANCIALS(symbol, [statement], [frequency], [start], [end], [provider], [fields])` | `Measure`, then one column per reporting date |
-| `FD.FILINGS(symbol, [type], [start], [end], [hyperlink])` | `Form type`, `Form description`, `Filing date`, `Reporting date`, `Filing URL` |
+| `FD.FILINGS(symbol, [form], [start], [end], [hyperlink])` | `Form type`, `Form description`, `Filing date`, `Reporting date`, `Filing URL` |
 
 Each formula spills a header row. `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` accept a symbol, a delimited string, or a range read top to bottom, one column at a time, starting on the left. Blank cells are skipped and duplicate symbols are removed in first-seen order. `FD.INFO` and `FD.FINANCIALS` take one symbol and accept a reference to a cell containing it.
 
@@ -360,14 +360,14 @@ Excel accepts CIKs as whole numbers or text. Leading zeros are optional.
 Case-insensitive filters are `"8-k"`, `"10-k"`, `"10-q"`, `"proxy"` (Schedule
 14A proxy and 14C information statements), and `"ownership"` (Forms 3, 4, and 5
 and Schedules 13D and 13G). Matching amendments are included. Choose one
-category for `type` or use the default, `"all"`, to include
+category for `form` or use the default, `"all"`, to include
 every listed category. The last column contains
 the official primary document URL or the SEC filing index if no primary
 document is listed. The optional `hyperlink` argument defaults to `TRUE` and adds a **Link (delete manually)** column beside the spill. Set it to `FALSE` to return URLs only. Leave the adjacent cells empty for the links and clear them manually after removing the formula.
 
 Both Python clients expose
-`filings(symbol, types="all", start=None, end=None)`. Pass
-one filter string or an iterable of filter strings. The `types`, `start`,
+`filings(symbol, forms="all", start=None, end=None)`. Pass
+one filter string or an iterable of filter strings. The `forms`, `start`,
 and `end` keyword arguments also work. Dates can be ISO text or
 Python dates. The result is a DataFrame with the same five columns as the
 Excel spill. Desktop Python uses direct HTTPS with `FD_EDGAR_USER_AGENT`.
@@ -376,9 +376,9 @@ In xlwings Studio, the async client uses the EDGAR proxy settings below.
 ```python
 from findatrix import Client, SyncClient
 
-annual = SyncClient(provider="edgar").filings("AAPL", types="10-k")
+annual = SyncClient(provider="edgar").filings("AAPL", forms="10-k")
 selected = await Client(provider="edgar").filings(
-    320193, ["10-k", "proxy"], "2025-01-01", "2026-01-01",
+    320193, forms=["10-k", "proxy"], start="2025-01-01", end="2026-01-01",
 )
 ```
 

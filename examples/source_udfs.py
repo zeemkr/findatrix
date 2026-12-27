@@ -178,12 +178,12 @@ async def financials(
 
 @func(namespace="fd", name="FILINGS")
 @arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
-@arg("type", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
+@arg("form", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
 @_windows_dropdowns
-async def filings(symbol, type: FilingType = "all", start=None, end=None,
+async def filings(symbol, form: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
-    return await _load_udfs().filings(symbol, type, start, end, hyperlink, caller=caller)
+    return await _load_udfs().filings(symbol, form, start, end, hyperlink, caller=caller)
 
 
 @func(namespace="fd", name="RETURN")
