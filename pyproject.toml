@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "findatrix"
-version = "0.1.12"
+version = "0.1.13"
 description = "Financial and economic data for Python, Pyodide, and Excel through xlwings Studio"
 readme = "README.md"
 maintainers = [{email = "info@investmentstech.com"}]
@@ -20,7 +20,7 @@ license-files = ["LICENSE"]
 [project.optional-dependencies]
 dev = ["build>=1.2", "xlwings>=0.37.16"]
 
-[project.entry-points.xlwings_lite]
+[project.entry-points.xlwings_studio]
 udfs = "findatrix.udfs"
 
 [tool.setuptools.packages.find]

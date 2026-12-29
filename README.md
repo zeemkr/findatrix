@@ -24,9 +24,9 @@ In xlwings Studio, add this line to the workbook's `requirements.txt`:
 findatrix
 ```
 
-Save the file and restart xlwings Studio to install the package and register the
-`FD.*` worksheet functions. [Findatrix on PyPI](https://pypi.org/project/findatrix/)
+Save the file. On Windows, restart xlwings Studio to register the `FD.*` worksheet functions. [Findatrix on PyPI](https://pypi.org/project/findatrix/)
 
+**Mac workaround:** After saving `requirements.txt`, click **Update all** in xlwings Studio. If **Restart** or **Update xlwings** reports an error, try **Update all** before disabling dropdowns. Type `=FD.HISTORY(` in a blank cell to check registration.
 
 ## Python and xlwings Studio
 
@@ -61,7 +61,6 @@ async def load_market_data(book: xw.BookAsync):
 
     sheet["A1"].value = prices
     sheet["D1"].value = yields
-    await book.flush()
 ```
 
 For desktop Python, use `SyncClient`. Yahoo Finance connects directly over
@@ -99,10 +98,10 @@ In `=FD.PRICE(A2,B2)`, leaving B2 blank or returning `""` or spaces from B2 has 
 
 By default, formulas show expected errors in the cell and can spill a two-column setup guide for missing credentials. If your workbook uses `IFERROR()`, set [`FD_ERROR_MODE`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#excel-error-messages) to `excel` in xlwings Studio under **Environment Variables &rarr; Local** and restart Studio.
 
-Argument dropdowns are off by default. To enable them in Windows desktop Excel,
-set [`FD_ENABLE_DROPDOWNS`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#optional-excel-dropdowns)
-to `true` in xlwings Studio under **Environment Variables &rarr; Local**, then restart
-Studio. On Mac and Excel for the web, enter choices as quoted text.
+Findatrix enables argument dropdowns by default on Windows and Mac where Excel supports them.
+macOS does not display per-option tooltips. You can also type choices as quoted text.
+To disable dropdowns, set [`FD_ENABLE_DROPDOWNS`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#optional-excel-dropdowns)
+to `false` under **Environment Variables &rarr; Local** in xlwings Studio and restart Studio.
 
 ```excel
 =FD.PRICE("AAPL","yahoo")

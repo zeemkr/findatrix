@@ -155,7 +155,9 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 
 Each formula spills a header row. `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` accept a symbol, a delimited string, or a range read top to bottom, one column at a time, starting on the left. Blank cells are skipped and duplicate symbols are removed in first-seen order. `FD.INFO` and `FD.FINANCIALS` take one symbol and accept a reference to a cell containing it.
 
-Enter supported choices as quoted text. Argument descriptions list the choices. Dropdowns are off by default. In Windows desktop Excel, set [`FD_ENABLE_DROPDOWNS=true`](environment-variables.md#optional-excel-dropdowns) in xlwings Studio and restart Studio to enable dropdowns and per-option tooltips. Mac and Excel for the web always use text input.
+**Mac workaround:** After saving `requirements.txt`, click **Update all** in xlwings Studio. If **Restart** or **Update xlwings** reports an error, try **Update all** before disabling dropdowns. Type `=FD.HISTORY(` in a blank cell to check registration.
+
+Enter supported choices as quoted text. Argument descriptions list the choices. Findatrix enables dropdowns by default where supported. macOS does not display per-option tooltips. To disable dropdowns, set [`FD_ENABLE_DROPDOWNS=false`](environment-variables.md#optional-excel-dropdowns) in xlwings Studio and restart Studio.
 
 ```excel
 =FD.INFO(A1)
@@ -240,7 +242,7 @@ An empty weekend, holiday or gap within the series stays empty. If FRED returns 
 
 If the multi-series FRED formula starts in A1, use `=FD.PLOT(A1#)` to plot both series or `=FD.PLOT(A1#,"DGS10")` to select one.
 
-The default is `native`. With Windows dropdowns enabled, the dropdown inserts the short code and its tooltip shows the full name. Weekly periods end on Friday by default (`w`). For Monday through Sunday, use `wem`, `wetu`, `wew`, `weth`, `wef`, `wesa` or `wesu`, respectively. Biweekly periods end on Wednesday (`bw` or `bwew`) or Monday (`bwem`). Use `"a"` for annual observations. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
+The default is `native`. The dropdown inserts the short code. On Windows, the tooltip shows the full name. Weekly periods end on Friday by default (`w`). For Monday through Sunday, use `wem`, `wetu`, `wew`, `weth`, `wef`, `wesa` or `wesu`, respectively. Biweekly periods end on Wednesday (`bw` or `bwew`) or Monday (`bwem`). Use `"a"` for annual observations. FRED applies average aggregation when reducing frequency. Use a frequency at or below the series' native frequency.
 
 Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 

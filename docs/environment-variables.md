@@ -63,11 +63,13 @@ SEC EDGAR, FRED and Yahoo Finance need no provider key in Excel. For connection 
 
 ### Optional Excel dropdowns
 
-Dropdowns are off by default. In Windows desktop Excel, set `FD_ENABLE_DROPDOWNS` to `true` under **Local** in xlwings Studio and restart Studio. The values `1`, `yes`, and `on` also enable dropdowns, regardless of capitalization. To disable them, set the value to `false` and restart Studio.
+Findatrix enables dropdowns by default wherever Excel supports them. To disable them, set `FD_ENABLE_DROPDOWNS` to `false` under **Local** in xlwings Studio and restart Studio. Remove the setting or use `true`, `1`, `yes` or `on` to enable dropdowns. Values ignore capitalization and surrounding spaces. Other explicit values disable dropdowns.
+
+**Mac workaround:** After saving `requirements.txt`, click **Update all** in xlwings Studio. If **Restart** or **Update xlwings** reports an error, try **Update all** before disabling dropdowns. Type `=FD.HISTORY(` in a blank cell to check registration.
 
 If Excel reports "Failed to register custom functions" with dropdowns enabled, set `FD_ENABLE_DROPDOWNS` to `false` under **Local** and restart Studio. This overrides any workbook setting. Try typing `=FD.HISTORY(` to check whether Excel recognizes the function.
 
-Mac, Excel for the web, and other hosts always use typed arguments. Argument descriptions include supported choices. Individual option tooltips are available with dropdowns enabled.
+You can always type choices as quoted text. Argument descriptions include supported choices. macOS does not display per-option tooltips.
 
 ## Verify a setting
 

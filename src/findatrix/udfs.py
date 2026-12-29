@@ -2,7 +2,6 @@
 
 from datetime import date, datetime, timedelta
 from hashlib import sha256
-from importlib import import_module
 from itertools import chain
 import json
 from math import isfinite
@@ -105,16 +104,10 @@ def _worksheet_date(value):
     return origin + timedelta(days=int(value))
 
 
-def _windows_dropdowns(function):
-    """Register enum metadata only for opted-in Windows desktop users."""
-    enabled = getenv("FD_ENABLE_DROPDOWNS", "").strip().casefold() in {"true", "1", "yes", "on"}
-    try:
-        Office = import_module("js").Office
-        is_windows = str(Office.context.platform).casefold() == "pc"
-    except (ImportError, AttributeError):
-        is_windows = False
-
-    if not (enabled and is_windows):
+def _dropdowns(function):
+    """Let xlwings Studio handle platform support unless dropdowns are disabled."""
+    enabled = getenv("FD_ENABLE_DROPDOWNS", "true").strip().casefold() in {"true", "1", "yes", "on"}
+    if not enabled:
         for name, annotation in function.__annotations__.items():
             if get_origin(annotation) is Annotated:
                 annotation = get_args(annotation)[0]
@@ -126,7 +119,7 @@ def _windows_dropdowns(function):
 @func(namespace="fd", name="PRICE")
 @arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch market prices and spill Symbol, Time, and Price."""
@@ -142,7 +135,7 @@ async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] =
 @func(namespace="fd", name="SNAPSHOT")
 @arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Spill a market watchlist. Format Daily Change as a percentage in Excel."""
@@ -155,7 +148,7 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 @func(namespace="fd", name="INFO")
 @arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbol", ndim=2, doc="One market symbol or an SEC CIK for SEC EDGAR.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch asset or quote information and spill Field and Value."""
@@ -171,7 +164,7 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 @arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("frequency", doc="d = Daily (default), w = Weekly, m = Monthly.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def history(symbols, start, end, frequency: HistoryFrequency = "d",
                   provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
@@ -191,7 +184,7 @@ async def history(symbols, start, end, frequency: HistoryFrequency = "d",
     "sa semiannual, a annual. Weekly Mon-Sun: wem, wetu, wew, weth, wef, wesa, wesu. "
     "Biweekly: bwem Mon, bwew Wed."
 ))
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def fred(series_ids, start=None, end=None,
                frequency: FredFrequency = "native"):
@@ -265,7 +258,7 @@ async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
 @arg("statement", doc="Choose income (default), balance_sheet, or cash_flow.")
 @arg("frequency", doc="a = Annual (default), q = Quarterly, ttm = Trailing twelve months (Yahoo income and cash flow only).")
 @arg("symbol", ndim=2, doc="One equity symbol.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def financials(symbol, statement: FinancialStatement = "income",
                      frequency: FinancialFrequency = "a", start=None, end=None,
@@ -369,7 +362,7 @@ async def clear_removed_filing_links(book: xw.BookAsync, event: xw.Event):
 @arg("symbol", ndim=2, doc="One SEC ticker or CIK.")
 @arg("form", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def filings(symbol, form: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
@@ -399,7 +392,7 @@ async def filings(symbol, form: FilingType = "all", start=None, end=None,
 @arg("column", doc='Choose "Close" or "AdjClose" from the history spill.')
 @arg("display_name", doc="Header for the output column, such as Return close.")
 @arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
-@_windows_dropdowns
+@_dropdowns
 @worksheet_errors
 async def returns(
     fd,

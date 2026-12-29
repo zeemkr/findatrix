@@ -55,15 +55,17 @@ class TextOptionTests(TestCase):
 
 
 class DropdownTests(TestCase):
-    def test_only_opted_in_windows_registers_dropdowns(self):
+    def test_dropdowns_default_on_and_respect_setting_across_hosts(self):
         source = Path(__file__).resolve().parents[1] / "examples" / "source_udfs.py"
         # The source distribution omits the workbook examples.
         modules = ["findatrix.udfs"]
         if source.is_file():
             modules.append("source_udfs")
-        cases = [("PC", value, False) for value in (None, "", "false", "0", "off", "no", "typo")]
-        cases += [("PC", value, True) for value in ("true", "1", " YeS ", "ON")]
-        cases += [(platform, "true", False) for platform in ("Mac", "OfficeOnline", "iOS", "unknown", None)]
+        cases = [(platform, value, enabled)
+                 for platform in ("PC", "Mac", "OfficeOnline", None)
+                 for value, enabled in ((None, True), ("true", True), ("false", False))]
+        cases += [("PC", value, False) for value in ("", "0", "off", "no", "typo")]
+        cases += [("Mac", value, True) for value in ("1", " YeS ", "ON")]
         # Desktop xlwings can use no-op decorators outside Windows.
         original_arg = xw.arg
         descriptions = {}
