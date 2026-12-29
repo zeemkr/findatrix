@@ -14,9 +14,11 @@ import pandas as pd
 import xlwings as xw
 from xlwings import arg, func, script
 
+from ._udf_errors import worksheet_errors, snapshot_status
 from .core import (
     DEFAULT_FINANCIALS_PROVIDER, Client,
-    _history_rows, _info_rows, _option, _parse_symbols, _utc_time, _validate_returns,
+    _history_rows, _info_rows, _option, _parse_symbols, _provider_or_default,
+    _utc_time, _validate_returns,
 )
 from .providers.base import DataError
 from .providers.fred import FredFrequency
@@ -62,7 +64,7 @@ FinancialFrequency = Annotated[
 
 
 def _market_client(provider):
-    provider = _option(provider)
+    provider = _option(_provider_or_default(provider))
     if provider is not None and provider not in ("alpaca", "alpha_vantage", "yahoo"):
         raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
     return Client(provider=provider)
@@ -122,9 +124,10 @@ def _windows_dropdowns(function):
 
 
 @func(namespace="fd", name="PRICE")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
+@worksheet_errors
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch market prices and spill Symbol, Time, and Price."""
     client = _market_client(provider)
@@ -137,23 +140,26 @@ async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] =
 
 
 @func(namespace="fd", name="SNAPSHOT")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
+@worksheet_errors
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Spill a market watchlist. Format Daily Change as a percentage in Excel."""
     data = await _market_client(provider).snapshot(_worksheet_symbols(symbols))
     values = data.astype(object).where(data.notna(), None)
+    values["Status"] = values["Status"].map(snapshot_status)
     return [data.columns.tolist(), *map(list, values.itertuples(index=False, name=None))]
 
 
 @func(namespace="fd", name="INFO")
-@arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbol", ndim=2, doc="One market symbol or an SEC CIK for SEC EDGAR.")
 @_windows_dropdowns
+@worksheet_errors
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch asset or quote information and spill Field and Value."""
-    provider = _option(provider)
+    provider = _option(_provider_or_default(provider))
     client = _sec_client() if provider == "edgar" else _market_client(provider)
     fields = await client.fields(_worksheet_symbol(symbol))
     if provider in (None, "alpaca") and "Time" in fields:
@@ -162,10 +168,11 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 
 
 @func(namespace="fd", name="HISTORY")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("frequency", doc="d = Daily (default), w = Weekly, m = Monthly.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
+@worksheet_errors
 async def history(symbols, start, end, frequency: HistoryFrequency = "d",
                   provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
     """Fetch price history with an exclusive end date."""
@@ -185,6 +192,7 @@ async def history(symbols, start, end, frequency: HistoryFrequency = "d",
     "Biweekly: bwem Mon, bwew Wed."
 ))
 @_windows_dropdowns
+@worksheet_errors
 async def fred(series_ids, start=None, end=None,
                frequency: FredFrequency = "native"):
     """Download FRED observations without an API key."""
@@ -200,6 +208,7 @@ async def fred(series_ids, start=None, end=None,
 
 @func(namespace="fd", name="FRED_INFO")
 @arg("series_id", doc="One FRED series ID, such as DGS10.")
+@worksheet_errors
 async def fredinfo(series_id: str):
     """Return keyless FRED metadata as Field and Value rows."""
     result = await Client(provider="fred").fred_info(series_id)
@@ -208,6 +217,7 @@ async def fredinfo(series_id: str):
 
 @func(namespace="fd", name="FRED_SEARCH")
 @arg("hyperlink", doc="Add a clickable link beside the URL. Defaults to TRUE.")
+@worksheet_errors
 async def fredsearch(hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
     """Return the FRED website URL."""
     result = [["URL"], [_FRED_URL]]
@@ -250,18 +260,20 @@ async def _write_fred_search_links(book: xw.BookAsync, event: xw.Event):
 
 
 @func(namespace="fd", name="FINANCIALS")
-@arg("provider", doc="Choose edgar (default), alpha_vantage, or yahoo.")
+@arg("provider", doc="Choose edgar, alpha_vantage, or yahoo. Leave blank for EDGAR.")
 @arg("fields", doc="Choose default or all (EDGAR only).")
 @arg("statement", doc="Choose income (default), balance_sheet, or cash_flow.")
 @arg("frequency", doc="a = Annual (default), q = Quarterly, ttm = Trailing twelve months (Yahoo income and cash flow only).")
 @arg("symbol", ndim=2, doc="One equity symbol.")
 @_windows_dropdowns
+@worksheet_errors
 async def financials(symbol, statement: FinancialStatement = "income",
                      frequency: FinancialFrequency = "a", start=None, end=None,
                      provider: Literal["edgar", "alpha_vantage", "yahoo"] = DEFAULT_FINANCIALS_PROVIDER,
                      fields: Literal["default", "all"] = "default"):
     """Fetch financial statements with measures as rows."""
-    provider, fields = _option(provider), _option(fields)
+    provider = _option(_provider_or_default(provider, DEFAULT_FINANCIALS_PROVIDER))
+    fields = _option(fields)
     if provider == "edgar":
         client = _sec_client()
     elif provider in ("alpha_vantage", "yahoo"):
@@ -358,6 +370,7 @@ async def clear_removed_filing_links(book: xw.BookAsync, event: xw.Event):
 @arg("form", doc="Choose all, 8-k, 10-k, 10-q, proxy, or ownership.")
 @arg("hyperlink", doc="Add clickable filing links beside the URLs. Defaults to TRUE.")
 @_windows_dropdowns
+@worksheet_errors
 async def filings(symbol, form: FilingType = "all", start=None, end=None,
                   hyperlink: bool = True, caller: Caller = _OMITTED_CALLER):
     """List SEC filings and official document URLs, newest first."""
@@ -387,6 +400,7 @@ async def filings(symbol, form: FilingType = "all", start=None, end=None,
 @arg("display_name", doc="Header for the output column, such as Return close.")
 @arg("type", doc='Choose "arith" (arithmetic, default) or "log" (logarithmic).')
 @_windows_dropdowns
+@worksheet_errors
 async def returns(
     fd,
     column: Annotated[Literal["Close", "AdjClose"], {"tooltips": {
@@ -423,6 +437,7 @@ async def returns(
 @func(namespace="fd", name="PLOT")
 @arg("fd", ndim=2, err_to_str=True, doc="The full spill, such as A1#, including its header row.")
 @arg("column", doc="Optional header. Defaults to all FRED series or the column after Date.")
+@worksheet_errors
 async def plot(fd, column=None, caller: Caller = _OMITTED_CALLER):
     """Insert or refresh a large picture anchored at the formula cell."""
     data = _plot_data(fd)

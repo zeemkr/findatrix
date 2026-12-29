@@ -57,7 +57,7 @@ def _windows_dropdowns(function):
 
 
 @func(namespace="fd", name="PRICE")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
@@ -65,7 +65,7 @@ async def price(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] =
 
 
 @func(namespace="fd", name="SNAPSHOT")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
 async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"] = _OMITTED_PROVIDER):
@@ -73,7 +73,7 @@ async def snapshot(symbols, provider: Literal["alpaca", "alpha_vantage", "yahoo"
 
 
 @func(namespace="fd", name="INFO")
-@arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, edgar, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("symbol", ndim=2)
 @_windows_dropdowns
 async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "yahoo"] = _OMITTED_PROVIDER):
@@ -81,7 +81,7 @@ async def info(symbol, provider: Literal["alpaca", "alpha_vantage", "edgar", "ya
 
 
 @func(namespace="fd", name="HISTORY")
-@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Omit for Alpaca with credentials or Yahoo without.")
+@arg("provider", doc="Choose alpaca, alpha_vantage, or yahoo. Leave blank for Alpaca with credentials or Yahoo without.")
 @arg("frequency", doc="d = Daily (default), w = Weekly, m = Monthly.")
 @arg("symbols", ndim=2, doc="One symbol, a comma-separated list, or a range of symbols.")
 @_windows_dropdowns
@@ -145,7 +145,7 @@ async def write_filing_links(book: xw.BookAsync, sheet_name: str, address: str, 
 
 
 @func(namespace="fd", name="FINANCIALS")
-@arg("provider", doc="Choose edgar (default), alpha_vantage, or yahoo.")
+@arg("provider", doc="Choose edgar, alpha_vantage, or yahoo. Leave blank for EDGAR.")
 @arg("fields", doc="Choose default or all (EDGAR only).")
 @arg("statement", doc="Choose income (default), balance_sheet, or cash_flow.")
 @arg("frequency", doc="a = Annual (default), q = Quarterly, ttm = Trailing twelve months (Yahoo income and cash flow only).")

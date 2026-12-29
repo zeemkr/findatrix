@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "findatrix"
-version = "0.1.11"
+version = "0.1.12"
 description = "Financial and economic data for Python, Pyodide, and Excel through xlwings Studio"
 readme = "README.md"
+maintainers = [{email = "info@investmentstech.com"}]
 requires-python = ">=3.11"
 dependencies = [
     "matplotlib",
@@ -26,6 +27,7 @@ udfs = "findatrix.udfs"
 where = ["src"]
 
 [project.urls]
+Contact = "https://github.com/zeemkr/findatrix#feedback-and-support"
 Homepage = "https://github.com/zeemkr/findatrix"
 Repository = "https://github.com/zeemkr/findatrix"
 Documentation = "https://github.com/zeemkr/findatrix#readme"

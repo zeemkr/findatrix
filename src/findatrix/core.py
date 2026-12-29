@@ -93,6 +93,13 @@ def _option(value):
     return value.strip().casefold() if isinstance(value, str) else value
 
 
+def _provider_or_default(value, default=None):
+    """Preserve nonblank names for exact matching against registered providers."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return default
+    return value
+
+
 def _match_option(value, choices):
     """Keep the original spelling of registered names and worksheet headers."""
     if not isinstance(value, str) or value in choices:
@@ -199,6 +206,7 @@ class Client:
 
     @provider.setter
     def provider(self, value: str | None):
+        value = _provider_or_default(value)
         if value is not None:
             value = _match_option(value, self.providers)
             self._source(value)

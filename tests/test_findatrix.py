@@ -30,7 +30,7 @@ class ProviderSelectionTests(unittest.TestCase):
         for cls in (Client, SyncClient):
             client = cls(provider="custom", providers={"custom": ToyProvider()})
             self.assertEqual(client.provider, "custom")
-            for invalid in ("unknown", "", [], 42):
+            for invalid in ("unknown", [], 42, 0, False):
                 with self.assertRaises(ValueError):
                     client.provider = invalid
                 self.assertEqual(client.provider, "custom")

@@ -9,6 +9,10 @@ contexts with an active event loop, use the async `Client`. In desktop Python,
 `SyncClient(provider="yahoo")` and `Client(provider="yahoo")`
 connect directly over HTTPS without an API key.
 
+### Worksheet errors
+
+By default, `FD_ERROR_MODE=message` shows validation and data errors in the cell. Credential and proxy errors can return a two-column guide. Set `FD_ERROR_MODE=excel` for native Excel errors and `IFERROR()` support. In both modes, `FD.SNAPSHOT` retains per-symbol errors in Status. Unexpected exceptions still propagate. Python clients retain their usual exceptions and `history(on_error="collect")` behavior. See [Excel error messages](environment-variables.md#excel-error-messages).
+
 ### Text options
 
 Text options in Excel, `Client`, and `SyncClient` ignore capitalization and leading or trailing spaces. For example, `=FD.PRICE(A2," YaHoO ")` and `SyncClient(provider=" YaHoO ").price("AAPL")` both select Yahoo Finance.
@@ -17,9 +21,11 @@ This applies to providers, frequencies, statements, EDGAR field modes, filing ty
 
 ### Selecting a provider
 
+Both `Client` and `SyncClient` treat empty and whitespace-only provider names as `None`. For example, `SyncClient(provider="")` starts with method-specific defaults, and `client.provider = " "` restores them after an explicit selection.
+
 With `client.provider = None`, both clients check Alpaca credentials at call time for `price()`, `snapshot()`, `history()`, `fields()`, and `field_names()`. Constructor arguments take precedence over environment variables for each credential. If either the key or secret is missing or blank, the call uses Yahoo Finance. This leaves `client.provider` and `DEFAULT_PROVIDERS` unchanged.
 
-Explicitly selecting a provider in the constructor, on the client, or in an Excel formula disables fallback. Missing Alpaca credentials or a missing Alpha Vantage key then raise `DataError`. Rejected credentials, rate limits and request errors never trigger a provider switch.
+Explicitly naming a provider disables fallback. Missing credentials then raise `DataError` in Python. Excel shows setup guidance in message mode. Rejected credentials, rate limits and request errors never trigger a provider switch.
 
 The market defaults are defined in `findatrix.core` as `DEFAULT_MARKET_PROVIDER = "alpaca"` and `FALLBACK_MARKET_PROVIDER = "yahoo"`. If a market method defaults to Alpha Vantage, the same check uses its API key. Yahoo requires no key. Financial statements, filings and FRED do not use this fallback.
 
@@ -134,7 +140,7 @@ These methods are async and use xlwings Studio workbook ranges.
 
 ### Excel worksheet functions
 
-`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` use Alpaca when both `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET` are set. Otherwise, omitting the provider selects Yahoo Finance. You can also specify `"alpaca"`, `"alpha_vantage"`, or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.
+`FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` use Alpaca when both `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET` are set. If either credential is missing, an omitted or blank provider selects Yahoo Finance. In `=FD.PRICE(A2,B2)`, a blank B2, a formula returning `""`, and whitespace-only text all work like `=FD.PRICE(A2)`. You can also specify `"alpaca"`, `"alpha_vantage"`, or `"yahoo"`. `FD.INFO` additionally accepts `"edgar"`. `FD.FINANCIALS` defaults to `"edgar"` and also accepts `"alpha_vantage"` or `"yahoo"`. Set up Alpaca credentials before using its formulas. EDGAR requires no API key.
 
 Yahoo Finance formulas always use a third-party CORS proxy, including on Windows. **Your queries and the returned data are visible to the proxy server.** The default proxy is `https://proxy.cors.dev/`. Set `FD_CORS_PROXY` as a **Local** environment variable in xlwings Studio to share a proxy across Yahoo, EDGAR and FRED. `FD_YAHOO_PROXY`, `FD_EDGAR_PROXY` and `FD_FRED_PROXY` override it for their respective providers. Missing or blank values fall through to the next setting and then to the built-in default. Restart the add-in after changing variables. Use an HTTPS URL prefix that accepts the Yahoo request URL appended to it. Alpaca and Alpha Vantage connect directly.
 

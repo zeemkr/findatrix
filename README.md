@@ -83,8 +83,8 @@ print(client.price("AAPL"))
 client.provider = None  # Restore method-specific defaults
 ```
 
-Both clients validate provider names on assignment. With `provider=None`,
-market data and instrument fields use Alpaca when both its key and secret
+Both clients treat `provider=""` and whitespace-only names like `provider=None`.
+Assigning any of these values restores the defaults. Market data and instrument fields use Alpaca when both its key and secret
 are configured, otherwise Yahoo Finance. Financial statements and filings
 use SEC EDGAR, and economic series use FRED. A selected provider applies to
 all retrieval methods. Unsupported methods raise `DataError`.
@@ -94,6 +94,10 @@ all retrieval methods. Unsupported methods raise `DataError`.
 After installing Findatrix in xlwings Studio, enter these formulas directly in
 Excel. Put each formula in a separate area so its results have room to spill.
 The Yahoo Finance and FRED examples require no API key.
+
+In `=FD.PRICE(A2,B2)`, leaving B2 blank or returning `""` or spaces from B2 has the same effect as omitting the provider. Market formulas use Alpaca when both credentials are configured and Yahoo Finance otherwise. A blank provider in `FD.FINANCIALS` selects SEC EDGAR.
+
+By default, formulas show expected errors in the cell and can spill a two-column setup guide for missing credentials. If your workbook uses `IFERROR()`, set [`FD_ERROR_MODE`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#excel-error-messages) to `excel` in xlwings Studio under **Environment Variables &rarr; Local** and restart Studio.
 
 Argument dropdowns are off by default. To enable them in Windows desktop Excel,
 set [`FD_ENABLE_DROPDOWNS`](https://github.com/zeemkr/findatrix/blob/main/docs/environment-variables.md#optional-excel-dropdowns)
@@ -209,6 +213,7 @@ Feedback, suggestions, and questions are welcome!
   feedback, and feature suggestions.
 - Visit [Issues](https://github.com/zeemkr/findatrix/issues) to report bugs or
   technical problems.
+- Contact [info@investmentstech.com](mailto:info@investmentstech.com).
 
 ## License
 

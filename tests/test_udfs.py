@@ -27,10 +27,14 @@ class TextOptionTests(TestCase):
             client.provider = " AlPhA_Vantage "
             self.assertEqual(client.provider, "alpha_vantage")
             with self.assertRaises(ValueError):
-                client.provider = "  "
+                client.provider = "unknown"
             self.assertEqual(client.provider, "alpha_vantage")
-            client.provider = None
-            self.assertIsNone(client.provider)
+            for blank in (None, "", "  ", "\t "):
+                with self.subTest(client=cls.__name__, blank=blank):
+                    self.assertIsNone(cls(provider=blank).provider)
+                    client.provider = "yahoo"
+                    client.provider = blank
+                    self.assertIsNone(client.provider)
 
     def test_financial_options_preserve_raw_fields(self):
         source = AsyncMock()
@@ -277,6 +281,7 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
         self.assertEqual([call.args for call in line.set_linewidth.call_args_list], [(1.5,), (1.5,)])
         axes.legend.assert_called_once()
 
+    @patch.dict(os.environ, {"FD_ERROR_MODE": "excel"})
     async def test_plot_default_selects_the_column_after_date(self):
         history = [["Symbol", "Date", "Close", "AdjClose", "Open"], ["AAPL", 46360, 100, 90, 95]]
         fred_data = [["Date", "DGS10"], [46360, 4.2]]
@@ -438,6 +443,7 @@ class ReturnTests(IsolatedAsyncioTestCase):
             [["Returns"], [""], [""], [""], ["#DIV/0!"], ["#NUM!"], ["#NUM!"], ["#VALUE!"]],
         )
 
+    @patch.dict(os.environ, {"FD_ERROR_MODE": "excel"})
     async def test_rejects_anchor_value_and_unknown_options(self):
         with self.assertRaisesRegex(ValueError, "spill"):
             await returns([["Symbol"]], "Close", "Returns")
@@ -449,6 +455,7 @@ class ReturnTests(IsolatedAsyncioTestCase):
 
 
 class YahooWorksheetTests(IsolatedAsyncioTestCase):
+    @patch.dict(os.environ, {"FD_ERROR_MODE": "excel"})
     async def test_price_and_info_use_proxy_without_excel(self):
         raw = json.dumps({"chart": {"result": [{"meta": {
             "regularMarketPrice": 123.5, "regularMarketTime": 1704205800, "details": ["Nasdaq"],
@@ -592,6 +599,7 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
         self.assertEqual(fetch.await_args.kwargs["headers"],
                          {"User-Agent": "Example Research analyst@example.com"})
 
+    @patch.dict(os.environ, {"FD_ERROR_MODE": "excel"})
     async def test_filings_verifies_company_and_filters_sec_records(self):
         recent = {
             "form": ["10-K/A", "4", "DEF 14C", "8-K"],
@@ -859,6 +867,17 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
 
 
 class MarketFallbackWorksheetTests(IsolatedAsyncioTestCase):
+    async def test_blank_provider_with_credentials_and_financials_default(self):
+        with (patch.dict(os.environ, {"FD_ALPACA_API_KEY": "key", "FD_ALPACA_API_SECRET": "secret"}),
+              patch.object(alpaca.AlpacaProvider, "price_and_time", return_value=(42, None)),
+              patch.object(sec_edgar.SecEdgarProvider, "financials",
+                           return_value=pd.DataFrame({"Revenue": [10]}))):
+            for blank in (None, "", " \t "):
+                with self.subTest(blank=blank):
+                    self.assertEqual((await udfs.price("IBM", blank))[1][-1], 42)
+                    self.assertEqual((await udfs.financials("IBM", provider=blank))[1], ["Revenue", 10])
+
+    @patch.dict(os.environ, {"FD_ERROR_MODE": "excel"})
     async def test_omitted_provider_uses_yahoo_without_credentials(self):
         quote = {"regularMarketPrice": 100, "regularMarketTime": 1704153600, "chartPreviousClose": 99}
         frame = pd.DataFrame([[100, 98, 90, 105, 89, 1000]],
@@ -867,10 +886,13 @@ class MarketFallbackWorksheetTests(IsolatedAsyncioTestCase):
         with (patch.dict(os.environ, {"FD_ALPACA_API_KEY": "", "FD_ALPACA_API_SECRET": ""}),
               patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value=quote)),
               patch("findatrix.providers.yahoo.YahooProvider.history", AsyncMock(return_value=frame))):
-            self.assertEqual((await udfs.price("IBM"))[1][-1], 100)
-            self.assertEqual((await udfs.snapshot("IBM"))[1][-1], "OK")
-            self.assertIn(["regularMarketPrice", 100], await udfs.info("IBM"))
-            self.assertEqual((await udfs.history("IBM", "2024-01-01", "2024-01-03"))[1][2], 100)
+            for kwargs in ({}, {"provider": None}, {"provider": ""}, {"provider": "  "}):
+                with self.subTest(kwargs=kwargs):
+                    self.assertEqual((await udfs.price("IBM", **kwargs))[1][-1], 100)
+                    self.assertEqual((await udfs.snapshot("IBM", **kwargs))[1][-1], "OK")
+                    self.assertIn(["regularMarketPrice", 100], await udfs.info("IBM", **kwargs))
+                    rows = await udfs.history("IBM", "2024-01-01", "2024-01-03", **kwargs)
+                    self.assertEqual(rows[1][2], 100)
             for fn, args in [(udfs.price, ()), (udfs.snapshot, ()), (udfs.info, ()),
                              (udfs.history, ("2024-01-01", "2024-01-03"))]:
                 with self.subTest(fn=fn.__name__), self.assertRaisesRegex(DataError, "FD_ALPACA_API_KEY"):

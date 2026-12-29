@@ -95,7 +95,7 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_alpha_vantage_as_market_default(self):
         methods = ("fields", "field_names", "price", "snapshot", "history")
         with (patch.dict(DEFAULT_PROVIDERS, dict.fromkeys(methods, "alpha_vantage")),
-              patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": " "}),
+              patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": " ", "FD_ERROR_MODE": "message"}),
               patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value={
                   "regularMarketPrice": 25, "regularMarketTime": 1704153600,
               })) as yahoo):
@@ -105,8 +105,8 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(client._resolve_provider(method)[0], "yahoo")
                 self.assertEqual(configured._resolve_provider(method)[0], "alpha_vantage")
             self.assertEqual((await udfs.price("IBM"))[1][-1], 25)
-            with self.assertRaisesRegex(DataError, "FD_ALPHA_VANTAGE_API_KEY"):
-                await udfs.price("IBM", "alpha_vantage")
+            guide = dict(await udfs.price("IBM", "alpha_vantage"))
+            self.assertEqual(guide["Settings"], "FD_ALPHA_VANTAGE_API_KEY")
             with patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "env-key"}):
                 self.assertEqual(client._resolve_provider("price")[0], "alpha_vantage")
                 self.assertEqual(Client(alpha_vantage_api_key="")._resolve_provider("price")[0], "yahoo")

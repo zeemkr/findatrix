@@ -46,6 +46,21 @@ xlwings Studio runs in a browser environment and cannot read your desktop enviro
 
 **Local** values stay on the machine and take precedence over **Workbook** values with the same name. Workbook values travel with the file. Use Workbook only for settings you intend to share. Other trusted workbooks can read Local values, and clearing the Office cache can erase them. Keep a secure backup. See [xlwings Studio environment variables](https://studio.xlwings.org/environment-variables).
 
+### Excel error messages
+
+In xlwings Studio, open **Environment Variables**, select **Local**, add `FD_ERROR_MODE`, save and restart Studio. The setting applies to all Findatrix worksheet functions. It has no effect on `Client` or `SyncClient`.
+
+| Value | Result |
+| --- | --- |
+| `message` (default) | An expected error appears as text in the formula cell. Credential and configuration errors can spill a two-column setup guide. Leave space for up to six rows. |
+| `excel` | Let Excel display native errors. Use this mode when formulas rely on `IFERROR()` or `ISERROR()`. |
+
+Values ignore surrounding spaces and capitalization. Blank or unrecognized values use `message`. Excel treats messages as ordinary values, so `IFERROR()` will not intercept them.
+
+For example, if `=FD.PRICE("AAPL","alpaca")` reports missing credentials, generate a key pair in [Alpaca Paper Trading](https://app.alpaca.markets/) under **API Keys**. Save the key ID as `FD_ALPACA_API_KEY` and the secret as `FD_ALPACA_API_SECRET` under **Local**. For Alpha Vantage, [request a key](https://www.alphavantage.co/support/#api-key) and save it as `FD_ALPHA_VANTAGE_API_KEY`. Restart Studio after saving. Keep secrets out of worksheet cells.
+
+SEC EDGAR, FRED and Yahoo Finance need no provider key in Excel. For connection errors, check [proxy settings](#proxy-settings). In either mode, `FD.SNAPSHOT` keeps per-symbol failures in **Status**. Excel registration, blocked spills and separate picture or hyperlink scripts are outside the formula's error handler.
+
 ### Optional Excel dropdowns
 
 Dropdowns are off by default. In Windows desktop Excel, set `FD_ENABLE_DROPDOWNS` to `true` under **Local** in xlwings Studio and restart Studio. The values `1`, `yes`, and `on` also enable dropdowns, regardless of capitalization. To disable them, set the value to `false` and restart Studio.
