@@ -17,6 +17,7 @@ dist/
 /findatrix-[0-9]*/
 
 # Local scripts, workbook tests and backups
+/CHANGELOG.md
 *_local.py
 *.xlsx
 docs/excel.md
