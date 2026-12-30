@@ -13,6 +13,36 @@ connect directly over HTTPS without an API key.
 
 By default, `FD_ERROR_MODE=message` shows validation and data errors in the cell. Credential and proxy errors can return a two-column guide. Set `FD_ERROR_MODE=excel` for native Excel errors and `IFERROR()` support. In both modes, `FD.SNAPSHOT` retains per-symbol errors in Status. Unexpected exceptions still propagate. Python clients retain their usual exceptions and `history(on_error="collect")` behavior. See [Excel error messages](environment-variables.md#excel-error-messages).
 
+### Splits, outstanding shares and daily market capitalization
+
+Use the default client to access all three methods. Both Python clients return the same long-form tables as Excel, grouped by ticker in input order, then by date. The start date is inclusive and the end date is exclusive. Use ISO dates or Python dates. Excel also accepts date cells. Multiple tickers can be comma-separated, supplied as a Python list or entered in an Excel range read column by column.
+
+```excel
+=FD.SPLITS("AAPL,NVDA,GE",DATE(2020,1,1),DATE(2025,1,1))
+=FD.SHARES(A2:A5,DATE(2023,1,1),DATE(2025,1,1))
+=FD.MARKETCAP(A2:A5,DATE(2024,1,1),DATE(2025,1,1))
+```
+
+```python
+from findatrix import SyncClient
+
+client = SyncClient()
+args = (["AAPL", "NVDA"], "2024-01-01", "2025-01-01")
+splits = client.splits(*args)
+shares = client.shares(*args)
+caps = client.marketcap(*args)
+```
+
+In an async function, use `client = Client()` and await each call, for example `caps = await client.marketcap(*args)`. For a market cap table starting in D2, use `=FD.PLOT(D2#)`.
+
+- **Splits** uses [Alpaca corporate actions](https://docs.alpaca.markets/us/reference/corporateactions-1). Date is the ex-date. Factor equals new shares divided by old shares. A 1-for-10 reverse split has factor 0.1. The request includes seven days on either side to account for differences between processing dates and ex-dates.
+- **Shares** uses cached SEC Company Facts. Date is the measurement date, which may precede FilingDate. For each filing, Findatrix prefers the cover-page count (`dei:EntityCommonStockSharesOutstanding`) and otherwise takes the latest balance-sheet count (`us-gaap:CommonStockSharesOutstanding`). See the [SEC guidance on these tags](https://www.sec.gov/newsroom/whats-new/osd-announcement-2210-dqreminder-entitycommonstocksharesoutstanding). A later filing may report a measurement inside the requested range.
+- **MarketCap** is an estimate in USD for ordinary US shares. It multiplies the raw daily close by the most recent eligible share count, adjusted for splits after its measurement date through the trading day. Reports become eligible the day after filing to avoid using after-hours disclosures at that day's close. The calculation looks back before the requested range and leaves Shares and MarketCap blank before the first eligible count. It uses trading days with Alpaca bars and waits until 4 p.m. New York time plus the applicable SIP delay, even on early-close days.
+
+Alpaca credentials are required for splits and market cap. There is no Yahoo fallback for these methods. Shares and market cap also require `FD_EDGAR_USER_AGENT` in desktop Python. Studio uses the configured EDGAR proxy. If explicitly selecting a provider, use `alpaca` for splits and market cap and `edgar` for shares. Market cap always needs both sources.
+
+These estimates cannot capture unreported issuance or buybacks. Late or missing events, stale filings, and changes of ticker can distort results. Use single-class common stocks. Company-wide share counts can be unsuitable for multiple share classes, ADRs and funds.
+
 ### Text options
 
 Text options in Excel, `Client`, and `SyncClient` ignore capitalization and leading or trailing spaces. For example, `=FD.PRICE(A2," YaHoO ")` and `SyncClient(provider=" YaHoO ").price("AAPL")` both select Yahoo Finance.
@@ -98,6 +128,9 @@ The methods below are available on both clients. See the [provider compatibility
 | `fields(symbol, names=None)` | One symbol and an optional field name or iterable of field names. | Dictionary of all or selected fields. |
 | `field_names(symbol)` | One symbol. | List of available field names. |
 | `price(symbol)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
+| `splits(symbols, start, end)` | Alpaca forward and reverse splits | One row per ticker and ex-date |
+| `shares(symbols, start, end)` | SEC EDGAR Company Facts | Reported shares by measurement date and filing date |
+| `marketcap(symbols, start, end)` | Alpaca and SEC EDGAR | Estimated market cap per ticker and trading day |
 | `snapshot(symbols)` | Same symbol formats as `price()`. Uses Alpaca, Alpha Vantage, or Yahoo. | DataFrame with Symbol, Price, Time, Previous Close, Daily Change, and a per-symbol Status. |
 | `history(symbol, *, start, end, frequency="d", on_error="raise")` | Same symbol formats as `price()`. Dates can be ISO strings or Python dates. | DataFrame indexed by `Date`, or a `(DataFrame, errors)` pair in collect mode. With Excel, `AdjClose` contains only missing values. |
 | `financials(symbol, *, statement="income", frequency="a", start=None, end=None, fields=None)` | One symbol. Alpha Vantage, SEC EDGAR, or Yahoo. Supports `income`, `balance_sheet`, and `cash_flow`. | DataFrame indexed by `Date` with measures as columns |
@@ -150,6 +183,9 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 | `FD.PRICE(symbols, [provider])` | `Symbol`, `Time`, `Price` |
 | `FD.SNAPSHOT(symbols, [provider])` | `Symbol`, `Price`, `Time`, `Previous Close`, `Daily Change`, `Status` |
 | `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Close`, `AdjClose`, `Open`, `High`, `Low`, `Volume` |
+| `FD.SPLITS(symbols, start, end)` | `Symbol`, `Date`, `SplitFrom`, `SplitTo`, `Factor` |
+| `FD.SHARES(symbols, start, end)` | `Symbol`, `Date`, `Shares`, `FilingDate` |
+| `FD.MARKETCAP(symbols, start, end)` | `Symbol`, `Date`, `MarketCap`, `Close`, `Shares` |
 | `FD.FINANCIALS(symbol, [statement], [frequency], [start], [end], [provider], [fields])` | `Measure`, then one column per reporting date |
 | `FD.FILINGS(symbol, [form], [start], [end], [hyperlink])` | `Form type`, `Form description`, `Filing date`, `Reporting date`, `Filing URL` |
 

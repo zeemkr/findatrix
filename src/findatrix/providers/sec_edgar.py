@@ -182,6 +182,31 @@ class SecEdgarProvider:
             raise DataError(f"SEC EDGAR has no CIK for {symbol}")
         return cik
 
+    async def shares(self, symbol):
+        """Return (measurement date, shares, filing date) from cached Company Facts."""
+        cik = await self._resolve_cik(symbol)
+        payload = await self._fetch(f"{FACTS_URL}{cik.zfill(10)}.json", 900)
+        facts = payload.get("facts", {})
+        reports = {}
+        for namespace, tag in (("dei", "EntityCommonStockSharesOutstanding"),
+                               ("us-gaap", "CommonStockSharesOutstanding")):
+            entries = facts.get(namespace, {}).get(tag, {}).get("units", {}).get("shares", [])
+            for fact in entries:
+                try:
+                    day = date.fromisoformat(fact["end"])
+                    filed = date.fromisoformat(fact["filed"])
+                    count = int(fact["val"])
+                    if day > filed or count <= 0 or count != fact["val"]:
+                        continue
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    continue
+                # Ignore comparative periods repeated in later balance sheets.
+                key = fact.get("accn") or filed
+                rank = (namespace == "dei", day)
+                if key not in reports or rank > reports[key][0]:
+                    reports[key] = (rank, (day, count, filed))
+        return sorted({row for _, row in reports.values()}, key=lambda row: (row[0], row[2]))
+
     async def field_names(self, symbol):
         return list(await self.fields(symbol))
 

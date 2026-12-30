@@ -177,6 +177,36 @@ async def history(symbols, start, end, frequency: HistoryFrequency = "d",
     return _history_rows(data, requested[0])
 
 
+async def _event_table(method, symbols, start, end):
+    data = await method(_worksheet_symbols(symbols), _worksheet_date(start), _worksheet_date(end))
+    values = data.astype(object).where(data.notna(), None)
+    return [data.columns.tolist(), *map(list, values.itertuples(index=False, name=None))]
+
+
+@func(namespace="fd", name="SPLITS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+@worksheet_errors
+async def splits(symbols, start, end):
+    """List Alpaca forward and reverse splits by ex-date. End is exclusive."""
+    return await _event_table(Client().splits, symbols, start, end)
+
+
+@func(namespace="fd", name="SHARES")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+@worksheet_errors
+async def shares(symbols, start, end):
+    """List SEC EDGAR shares outstanding by measurement date. End is exclusive."""
+    return await _event_table(Client().shares, symbols, start, end)
+
+
+@func(namespace="fd", name="MARKETCAP")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+@worksheet_errors
+async def marketcap(symbols, start, end):
+    """Estimate daily market cap from Alpaca closes, splits and prior EDGAR filings. End is exclusive."""
+    return await _event_table(Client().marketcap, symbols, start, end)
+
+
 @func(namespace="fd", name="FRED")
 @arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
 @arg("frequency", doc=(

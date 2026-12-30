@@ -90,6 +90,27 @@ async def history(
     return await _load_udfs().history(symbols, start, end, frequency, provider)
 
 
+@func(namespace="fd", name="SPLITS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+async def splits(symbols, start, end):
+    """List Alpaca forward and reverse splits by ex-date. End is exclusive."""
+    return await _load_udfs().splits(symbols, start, end)
+
+
+@func(namespace="fd", name="SHARES")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+async def shares(symbols, start, end):
+    """List SEC EDGAR shares outstanding by measurement date. End is exclusive."""
+    return await _load_udfs().shares(symbols, start, end)
+
+
+@func(namespace="fd", name="MARKETCAP")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+async def marketcap(symbols, start, end):
+    """Estimate daily market cap from Alpaca closes, splits and prior EDGAR filings. End is exclusive."""
+    return await _load_udfs().marketcap(symbols, start, end)
+
+
 @func(namespace="fd", name="FRED")
 @arg("series_ids", ndim=2, doc="One FRED series ID, comma-separated IDs, or a range of IDs.")
 @arg("frequency", doc=(

@@ -1,6 +1,7 @@
 # findatrix
 
-**Findatrix** brings prices, market history, financial statements, and economic data into Excel
+**Findatrix** brings prices, market history, stock splits, shares outstanding,
+estimated market capitalization, financial statements, and economic data into Excel
 through [xlwings Studio](https://studio.xlwings.org/). Worksheet formulas support
 [Alpaca](https://alpaca.markets/), [Alpha Vantage](https://www.alphavantage.co/),
 [SEC EDGAR](https://www.sec.gov/search-filings), [FRED](https://fred.stlouisfed.org/),
@@ -108,6 +109,20 @@ to `false` under **Environment Variables &rarr; Local** in xlwings Studio and re
 =FD.HISTORY("AAPL",DATE(2025,1,1),DATE(2025,2,1),"d","yahoo")
 =FD.FRED("DGS10",DATE(2025,1,1),DATE(2025,2,1))
 ```
+
+With tickers in A2:A5, these formulas return split events, reported share counts,
+and estimated daily market capitalization for 2024. The end date is exclusive.
+
+```excel
+=FD.SPLITS(A2:A5,DATE(2024,1,1),DATE(2025,1,1))
+=FD.SHARES(A2:A5,DATE(2024,1,1),DATE(2025,1,1))
+=FD.MARKETCAP(A2:A5,DATE(2024,1,1),DATE(2025,1,1))
+```
+
+Splits and market cap require Alpaca credentials. SEC EDGAR supplies share
+counts without an API key. Market cap estimates use previously filed counts
+and can miss buybacks or issuance between reports. See the
+[Python examples and calculation limits](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#splits-outstanding-shares-and-daily-market-capitalization).
 
 > **findatrix** is an early-release package provided "as is,"
 > without warranty of any kind. Its stability, accuracy, and

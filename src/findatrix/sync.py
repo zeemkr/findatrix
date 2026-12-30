@@ -44,6 +44,18 @@ class SyncClient:
         return _run(self._client.history, symbol, start=start, end=end, frequency=frequency,
                     on_error=on_error)
 
+    def splits(self, symbols, start, end):
+        """List Alpaca forward and reverse splits by ex-date. End is exclusive."""
+        return _run(self._client.splits, symbols, start, end)
+
+    def shares(self, symbols, start, end):
+        """List SEC EDGAR shares outstanding by measurement date. End is exclusive."""
+        return _run(self._client.shares, symbols, start, end)
+
+    def marketcap(self, symbols, start, end):
+        """Estimate daily market cap from Alpaca closes, splits and prior EDGAR filings. End is exclusive."""
+        return _run(self._client.marketcap, symbols, start, end)
+
     def fields(self, symbol, names=None):
         """Return instrument metadata from the selected provider."""
         return _run(self._client.fields, symbol, names)

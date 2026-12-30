@@ -2,7 +2,7 @@
 from datetime import date, datetime, timezone
 import json
 from itertools import chain, pairwise, repeat
-from math import isfinite, log
+from math import isfinite, log, prod
 from numbers import Real
 
 import pandas as pd
@@ -25,6 +25,9 @@ DEFAULT_PROVIDERS = {
     **dict.fromkeys(_MARKET_METHODS, DEFAULT_MARKET_PROVIDER),
     "financials": DEFAULT_FINANCIALS_PROVIDER,
     "filings": DEFAULT_FINANCIALS_PROVIDER,
+    "shares": "edgar",
+    "splits": "alpaca",
+    "marketcap": "alpaca",
     "fred": "fred",
     "fred_info": "fred",
 }
@@ -45,6 +48,40 @@ def _parse_symbols(symbols):
     if not symbols:
         raise ValueError("Supply at least one symbol")
     return symbols
+
+
+def _symbol_window(symbols, start, end):
+    try:
+        first, stop = as_date(start), as_date(end)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Supply ISO dates or Excel dates for start and end") from exc
+    if first >= stop:
+        raise ValueError("start must precede end")
+    names = list(dict.fromkeys(s.upper() for s in _parse_symbols(symbols)))
+    if any(len(s.split()) != 1 or "," in s for s in names):
+        raise ValueError("Supply individual symbols in an iterable")
+    return names, first, stop
+
+
+def _dated_table(rows, *fields):
+    data = pd.DataFrame(rows, columns=["Symbol", "Date", *fields])
+    for column in ("Date", "FilingDate"):
+        if column in data:
+            data[column] = pd.to_datetime(data[column])
+    return data
+
+
+def _known_shares(reports, days):
+    """Never use a filing at the same day's close or regress to an older period."""
+    pending = iter(sorted(reports, key=lambda row: row[2]))
+    upcoming = next(pending, None)
+    current = None
+    for day in sorted(days):
+        while upcoming and upcoming[2] < day:
+            if current is None or upcoming[0] >= current[0]:
+                current = upcoming
+            upcoming = next(pending, None)
+        yield day, current
 
 
 def _utc_time(stamp):
@@ -250,7 +287,7 @@ class Client:
                     raise DataError(getattr(source, "credential_error", f"Missing credentials for {name}"))
                 name = FALLBACK_MARKET_PROVIDER
                 source = self._source(name)
-        operation = {"fred": "observations", "fred_info": "info"}.get(method, method)
+        operation = {"fred": "observations", "fred_info": "info", "marketcap": "closes"}.get(method, method)
         if not callable(getattr(source, operation, None)):
             raise DataError(f"Provider {name!r} does not support {method}()")
         return name, source
@@ -332,6 +369,59 @@ class Client:
         """Write instrument information as a Field/Value table."""
         target.value = _info_rows(data)
         await target.sheet.book.flush()
+
+    async def splits(self, symbols, start, end):
+        """Forward and reverse splits by ex-date, with an exclusive end."""
+        names, first, stop = _symbol_window(symbols, start, end)
+        _, source = self._resolve_provider("splits")
+        events = await source.splits(names, first, stop)
+        order = {name: i for i, name in enumerate(names)}
+        rows = [(symbol, day, old, new, new / old)
+                for (symbol, day), (old, new) in sorted(
+                    events.items(), key=lambda item: (order[item[0][0]], item[0][1]))]
+        return _dated_table(rows, "SplitFrom", "SplitTo", "Factor")
+
+    async def shares(self, symbols, start, end):
+        """Reported shares outstanding by measurement date, without forward filling."""
+        names, first, stop = _symbol_window(symbols, start, end)
+        _, source = self._resolve_provider("shares")
+        rows = []
+        for symbol in names:
+            reports = await source.shares(symbol)
+            rows.extend((symbol, day, count, filed) for day, count, filed in reports
+                        if first <= day < stop)
+        return _dated_table(rows, "Shares", "FilingDate")
+
+    async def marketcap(self, symbols, start, end):
+        """Estimate EOD market cap from raw Alpaca closes and prior EDGAR reports."""
+        names, first, stop = _symbol_window(symbols, start, end)
+        _, prices = self._resolve_provider("marketcap")
+        edgar = self._source(DEFAULT_PROVIDERS["shares"])
+        observations = []
+        earliest = None
+        for symbol in names:
+            closes = await prices.closes(symbol, first, stop)
+            if not closes:
+                continue
+            reports = await edgar.shares(symbol)
+            for day, report in _known_shares(reports, closes):
+                observations.append((symbol, day, closes[day], report))
+                if report and (earliest is None or report[0] < earliest):
+                    earliest = report[0]
+        # A split before the requested window may still affect its opening count.
+        events = await prices.splits(names, earliest, stop) if earliest else {}
+        factors = {symbol: [] for symbol in names}
+        for (symbol, ex_date), (old, new) in events.items():
+            factors[symbol].append((ex_date, new / old))
+        rows = []
+        for symbol, day, close, report in observations:
+            shares = cap = None
+            if report:
+                measured, count, _ = report
+                shares = count * prod(ratio for ex, ratio in factors[symbol] if measured < ex <= day)
+                cap = close * shares
+            rows.append((symbol, day, cap, close, shares))
+        return _dated_table(rows, "MarketCap", "Close", "Shares")
 
     async def financials(self, symbol, *, statement="income", frequency="a",
                          start=None, end=None, fields=None):

@@ -5,12 +5,14 @@ unavailable through that interface. The Python columns list data retrieval metho
 
 | Provider | API credentials required | Excel worksheet formulas | Async `Client` methods | Desktop `SyncClient` methods |
 | --- | --- | --- | --- | --- |
-| Alpaca (`alpaca`) | Yes. `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()` | ✓ Same as `Client` |
+| Alpaca (`alpaca`) | Yes. `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.SPLITS`, `FD.MARKETCAP` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `splits()`, `marketcap()` | ✓ Same as `Client` |
 | Alpha Vantage (`alpha_vantage`) | Yes. `FD_ALPHA_VANTAGE_API_KEY`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `Client` |
-| SEC EDGAR (`edgar`) | No API key. Desktop Python requires `edgar_user_agent` or `FD_EDGAR_USER_AGENT`. | ✓ `FD.INFO`, `FD.FINANCIALS`, `FD.FILINGS` | ✓ `fields()`, `field_names()`, `financials()`, `filings()` | ✓ Same as `Client` |
+| SEC EDGAR (`edgar`) | No API key. Desktop Python requires `edgar_user_agent` or `FD_EDGAR_USER_AGENT`. | ✓ `FD.INFO`, `FD.FINANCIALS`, `FD.FILINGS`, `FD.SHARES` | ✓ `fields()`, `field_names()`, `financials()`, `filings()`, `shares()` | ✓ Same as `Client` |
 | FRED (`fred`) | No API key. xlwings Studio uses its configured CORS proxy. | ✓ `FD.FRED`, `FD.FRED_INFO`, `FD.FRED_SEARCH` | ✓ `fred()`, `fred_info()` | ✓ Same as `Client` |
 | Microsoft Excel (`excel`) | No API key. A qualifying Microsoft 365 subscription and workbook are required. | — | ✓ `fields()`, `field_names()`, `price()`, `history()` with `Client(provider="excel")` and `client.providers["excel"].book = book` | — |
 | Yahoo Finance (`yahoo`) | No API key. Worksheet formulas use a CORS proxy. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `Client` |
+
+`FD.MARKETCAP` and `marketcap()` require both Alpaca and SEC EDGAR. Neither market cap nor splits falls back to Yahoo Finance.
 
 **Market defaults.** When the provider is omitted, empty or whitespace-only (including a blank Excel cell), `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY` and their Python equivalents use Alpaca if both credentials are configured. Otherwise they use Yahoo Finance. Explicit provider selections never fall back. Authentication failures and rate limits do not switch providers. In xlwings Studio, Yahoo requests use a third-party proxy. SEC EDGAR is the default for `FD.FINANCIALS`.
 `FD.FILINGS` uses SEC EDGAR. `FD.RETURN` calculates from an existing `FD.HISTORY` spill without another provider request.

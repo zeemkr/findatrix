@@ -1,6 +1,7 @@
 """US equity prices and history using Alpaca's Basic or real-time SIP feeds."""
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from math import isfinite
 import os
 from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
@@ -159,7 +160,44 @@ class AlpacaProvider:
         previous = next((bar["c"] for bar in reversed(bars) if bar.get("c") is not None), None)
         return price, stamp, previous
 
-    async def history(self, symbol, start, end):
+    async def splits(self, symbols, start, end):
+        """Read both split directions in batches, keyed by ex-date."""
+        events = {}
+        lower = max(start, date.min + timedelta(days=7)) - timedelta(days=7)
+        upper = min(end, date.max - timedelta(days=7)) + timedelta(days=7)
+        for offset in range(0, len(symbols), 50):
+            batch = symbols[offset:offset + 50]
+            # Alpaca filters on process dates. Include a margin around ex-dates.
+            params = dict(symbols=",".join(batch), types="forward_split,reverse_split",
+                          start=lower.isoformat(), end=upper.isoformat(), limit=100)
+            seen = set()
+            while True:
+                data = await self._request("/v1/corporate-actions?" + urlencode(params))
+                try:
+                    groups = data["corporate_actions"]
+                    for kind in ("forward_splits", "reverse_splits"):
+                        for event in groups.get(kind) or []:
+                            symbol = event["symbol"].upper()
+                            day = date.fromisoformat(event["ex_date"])
+                            if symbol not in batch or not start <= day < end:
+                                continue
+                            old, new = float(event["old_rate"]), float(event["new_rate"])
+                            if not (isfinite(old) and isfinite(new) and old > 0 and new > 0):
+                                raise ValueError
+                            if events.setdefault((symbol, day), (old, new)) != (old, new):
+                                raise DataError(f"Conflicting Alpaca splits for {symbol} on {day}")
+                except (KeyError, TypeError, AttributeError, ValueError) as exc:
+                    raise DataError("Invalid Alpaca split record") from exc
+                token = data.get("next_page_token")
+                if not token:
+                    break
+                if token in seen:
+                    raise DataError("Alpaca repeated a split page token")
+                seen.add(token)
+                params["page_token"] = token
+        return events
+
+    def _history_window(self, start, end):
         exchange = ZoneInfo("America/New_York")
         first = datetime.combine(start, time.min, exchange)
         # Alpaca includes its end timestamp. Use the last second before our
@@ -168,6 +206,37 @@ class AlpacaProvider:
         if not self._use_realtime_sip():
             cutoff -= SIP_DELAY
         last = min(datetime.combine(end, time.min, exchange) - timedelta(seconds=1), cutoff)
+        return first, last, exchange
+
+    async def closes(self, symbol, start, end):
+        """Only completed regular sessions, respecting the delayed SIP cutoff."""
+        first, last, exchange = self._history_window(start, end)
+        local = last.astimezone(exchange)
+        if local.time() < time(16):
+            last = datetime.combine(local.date(), time.min, exchange) - timedelta(seconds=1)
+        if first >= last:
+            return {}
+        bars = await self._bars(symbol, first, last, "raw")
+        if not bars:
+            return {}
+        try:
+            frame = self._bar_frame(bars, exchange, {"c": "Close"})
+            if frame.index.has_duplicates or frame.index.hasnans:
+                raise ValueError
+            closes = {}
+            final_day = last.astimezone(exchange).date()
+            for stamp, value in frame["Close"].items():
+                if first.date() <= stamp.date() <= final_day:
+                    close = float(value)
+                    if not isfinite(close) or close <= 0:
+                        raise ValueError
+                    closes[stamp.date()] = close
+            return closes
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DataError(f"Invalid Alpaca daily closing data for {symbol}") from exc
+
+    async def history(self, symbol, start, end):
+        first, last, exchange = self._history_window(start, end)
         if first >= last:
             return empty_prices()
         raw = await self._bars(symbol, first, last, "raw")
