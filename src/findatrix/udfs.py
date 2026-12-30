@@ -183,6 +183,22 @@ async def _event_table(method, symbols, start, end):
     return [data.columns.tolist(), *map(list, values.itertuples(index=False, name=None))]
 
 
+@func(namespace="fd", name="DIVIDENDS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+@worksheet_errors
+async def dividends(symbols, start, end):
+    """List Alpaca cash and stock dividends by ex-date. End is exclusive."""
+    return await _event_table(Client().dividends, symbols, start, end)
+
+
+@func(namespace="fd", name="ACTIONS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+@worksheet_errors
+async def actions(symbols, start, end):
+    """List all Alpaca corporate actions by event date. End is exclusive."""
+    return await _event_table(Client().actions, symbols, start, end)
+
+
 @func(namespace="fd", name="SPLITS")
 @arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
 @worksheet_errors

@@ -44,6 +44,14 @@ class SyncClient:
         return _run(self._client.history, symbol, start=start, end=end, frequency=frequency,
                     on_error=on_error)
 
+    def dividends(self, symbols, start, end):
+        """List Alpaca cash and stock dividends by ex-date. End is exclusive."""
+        return _run(self._client.dividends, symbols, start, end)
+
+    def actions(self, symbols, start, end):
+        """List all Alpaca corporate actions by event date. End is exclusive."""
+        return _run(self._client.actions, symbols, start, end)
+
     def splits(self, symbols, start, end):
         """List Alpaca forward and reverse splits by ex-date. End is exclusive."""
         return _run(self._client.splits, symbols, start, end)

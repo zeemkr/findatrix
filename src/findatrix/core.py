@@ -26,6 +26,8 @@ DEFAULT_PROVIDERS = {
     "financials": DEFAULT_FINANCIALS_PROVIDER,
     "filings": DEFAULT_FINANCIALS_PROVIDER,
     "shares": "edgar",
+    "dividends": "alpaca",
+    "actions": "alpaca",
     "splits": "alpaca",
     "marketcap": "alpaca",
     "fred": "fred",
@@ -369,6 +371,18 @@ class Client:
         """Write instrument information as a Field/Value table."""
         target.value = _info_rows(data)
         await target.sheet.book.flush()
+
+    async def dividends(self, symbols, start, end):
+        """List Alpaca cash and stock dividends by ex-date. End is exclusive."""
+        names, first, stop = _symbol_window(symbols, start, end)
+        _, source = self._resolve_provider("dividends")
+        return await source.dividends(names, first, stop)
+
+    async def actions(self, symbols, start, end):
+        """List all Alpaca corporate actions by event date. End is exclusive."""
+        names, first, stop = _symbol_window(symbols, start, end)
+        _, source = self._resolve_provider("actions")
+        return await source.actions(names, first, stop)
 
     async def splits(self, symbols, start, end):
         """Forward and reverse splits by ex-date, with an exclusive end."""

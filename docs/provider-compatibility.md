@@ -5,7 +5,7 @@ unavailable through that interface. The Python columns list data retrieval metho
 
 | Provider | API credentials required | Excel worksheet formulas | Async `Client` methods | Desktop `SyncClient` methods |
 | --- | --- | --- | --- | --- |
-| Alpaca (`alpaca`) | Yes. `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.SPLITS`, `FD.MARKETCAP` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `splits()`, `marketcap()` | ✓ Same as `Client` |
+| Alpaca (`alpaca`) | Yes. `FD_ALPACA_API_KEY` and `FD_ALPACA_API_SECRET`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.DIVIDENDS`, `FD.ACTIONS`, `FD.SPLITS`, `FD.MARKETCAP` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `dividends()`, `actions()`, `splits()`, `marketcap()` | ✓ Same as `Client` |
 | Alpha Vantage (`alpha_vantage`) | Yes. `FD_ALPHA_VANTAGE_API_KEY`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `Client` |
 | SEC EDGAR (`edgar`) | No API key. Desktop Python requires `edgar_user_agent` or `FD_EDGAR_USER_AGENT`. | ✓ `FD.INFO`, `FD.FINANCIALS`, `FD.FILINGS`, `FD.SHARES` | ✓ `fields()`, `field_names()`, `financials()`, `filings()`, `shares()` | ✓ Same as `Client` |
 | FRED (`fred`) | No API key. xlwings Studio uses its configured CORS proxy. | ✓ `FD.FRED`, `FD.FRED_INFO`, `FD.FRED_SEARCH` | ✓ `fred()`, `fred_info()` | ✓ Same as `Client` |

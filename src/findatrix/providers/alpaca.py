@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, time, timedelta, timezone
 from math import isfinite
+import json
 import os
 from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
@@ -36,6 +37,16 @@ async def _get_json(path, timeout, *, host=HOST, api_key=None, api_secret=None):
     key, secret = credentials
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
     return await get_json(host, path, timeout, provider="Alpaca", headers=headers)
+
+
+def _event_frame(symbols, rows, columns):
+    order = {symbol: i for i, symbol in enumerate(symbols)}
+    rows.sort(key=lambda row: (order[row[0]], row[1]))
+    frame = pd.DataFrame(rows, columns=columns)
+    for column in columns:
+        if column.endswith("Date"):
+            frame[column] = pd.to_datetime(frame[column])
+    return frame
 
 
 class AlpacaProvider:
@@ -160,42 +171,102 @@ class AlpacaProvider:
         previous = next((bar["c"] for bar in reversed(bars) if bar.get("c") is not None), None)
         return price, stamp, previous
 
-    async def splits(self, symbols, start, end):
-        """Read both split directions in batches, keyed by ex-date."""
-        events = {}
+    async def _action_pages(self, symbols, start, end, types=None):
         lower = max(start, date.min + timedelta(days=7)) - timedelta(days=7)
         upper = min(end, date.max - timedelta(days=7)) + timedelta(days=7)
         for offset in range(0, len(symbols), 50):
             batch = symbols[offset:offset + 50]
             # Alpaca filters on process dates. Include a margin around ex-dates.
-            params = dict(symbols=",".join(batch), types="forward_split,reverse_split",
+            params = dict(symbols=",".join(batch),
                           start=lower.isoformat(), end=upper.isoformat(), limit=100)
+            if types:
+                params["types"] = types
             seen = set()
             while True:
                 data = await self._request("/v1/corporate-actions?" + urlencode(params))
-                try:
-                    groups = data["corporate_actions"]
-                    for kind in ("forward_splits", "reverse_splits"):
-                        for event in groups.get(kind) or []:
-                            symbol = event["symbol"].upper()
-                            day = date.fromisoformat(event["ex_date"])
-                            if symbol not in batch or not start <= day < end:
-                                continue
-                            old, new = float(event["old_rate"]), float(event["new_rate"])
-                            if not (isfinite(old) and isfinite(new) and old > 0 and new > 0):
-                                raise ValueError
-                            if events.setdefault((symbol, day), (old, new)) != (old, new):
-                                raise DataError(f"Conflicting Alpaca splits for {symbol} on {day}")
-                except (KeyError, TypeError, AttributeError, ValueError) as exc:
-                    raise DataError("Invalid Alpaca split record") from exc
+                groups = data.get("corporate_actions") if isinstance(data, dict) else None
+                if not isinstance(groups, dict):
+                    raise DataError("Invalid Alpaca corporate actions response")
+                yield batch, groups
                 token = data.get("next_page_token")
                 if not token:
                     break
                 if token in seen:
-                    raise DataError("Alpaca repeated a split page token")
+                    raise DataError("Alpaca repeated a corporate actions page token")
                 seen.add(token)
                 params["page_token"] = token
+
+    async def splits(self, symbols, start, end):
+        """Read both split directions in batches, keyed by ex-date."""
+        events = {}
+        async for batch, groups in self._action_pages(symbols, start, end, "forward_split,reverse_split"):
+            try:
+                for kind in ("forward_splits", "reverse_splits"):
+                    for event in groups.get(kind) or []:
+                        symbol = event["symbol"].upper()
+                        day = date.fromisoformat(event["ex_date"])
+                        if symbol not in batch or not start <= day < end:
+                            continue
+                        old, new = float(event["old_rate"]), float(event["new_rate"])
+                        if not (isfinite(old) and isfinite(new) and old > 0 and new > 0):
+                            raise ValueError
+                        if events.setdefault((symbol, day), (old, new)) != (old, new):
+                            raise DataError(f"Conflicting Alpaca splits for {symbol} on {day}")
+            except (KeyError, TypeError, AttributeError, ValueError) as exc:
+                raise DataError("Invalid Alpaca split record") from exc
         return events
+
+    async def _events(self, symbols, start, end, types=None):
+        async for batch, groups in self._action_pages(symbols, start, end, types):
+            for group, records in groups.items():
+                kind = group.removesuffix("s")
+                if types and kind not in types.split(","):
+                    continue
+                for event in records or []:
+                    try:
+                        tickers = {v.upper() for k, v in event.items()
+                                   if (k == "symbol" or k.endswith("_symbol")) and v}
+                        if not tickers:
+                            raise ValueError
+                        stamp = event.get("ex_date")
+                        if not types:
+                            stamp = stamp or event.get("effective_date") or event.get("process_date")
+                        day = date.fromisoformat(stamp)
+                    except (AttributeError, TypeError, ValueError) as exc:
+                        raise DataError(f"Invalid Alpaca {kind} record") from exc
+                    if start <= day < end:
+                        for symbol in batch:
+                            if symbol in tickers:
+                                yield symbol, day, kind, event
+
+    async def dividends(self, symbols, start, end):
+        """Cash amounts and additional shares per share on the ex-date."""
+        rows = []
+        types = "cash_dividend,stock_dividend"
+        async for symbol, day, kind, event in self._events(symbols, start, end, types):
+            cash = kind == "cash_dividend"
+            try:
+                rate = float(event["rate"])
+                if not isfinite(rate) or rate < 0:
+                    raise ValueError
+            except (KeyError, ValueError, TypeError) as exc:
+                raise DataError(f"Invalid Alpaca {kind} rate for {symbol} on {day}") from exc
+            rows.append((symbol, day, rate if cash else None, event.get("declaration_date"),
+                         event.get("record_date"), event.get("payable_date"), kind,
+                         event.get("currency"), None if cash else rate, event.get("special")))
+        return _event_frame(symbols, rows, ["Symbol", "ExDate", "Amount", "DeclarationDate",
+                                           "RecordDate", "PaymentDate", "Type", "Currency",
+                                           "StockRate", "Special"])
+
+    async def actions(self, symbols, start, end):
+        """All action types, including the original provider fields."""
+        rows = []
+        async for symbol, day, kind, event in self._events(symbols, start, end):
+            rows.append((symbol, day, kind, event.get("rate"), event.get("old_rate"),
+                         event.get("new_rate"), event.get("process_date"),
+                         json.dumps(event, sort_keys=True, ensure_ascii=False)))
+        return _event_frame(symbols, rows, ["Symbol", "Date", "Action", "Rate", "OldRate",
+                                           "NewRate", "ProcessDate", "Details"])
 
     def _history_window(self, start, end):
         exchange = ZoneInfo("America/New_York")

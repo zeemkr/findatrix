@@ -13,11 +13,17 @@ connect directly over HTTPS without an API key.
 
 By default, `FD_ERROR_MODE=message` shows validation and data errors in the cell. Credential and proxy errors can return a two-column guide. Set `FD_ERROR_MODE=excel` for native Excel errors and `IFERROR()` support. In both modes, `FD.SNAPSHOT` retains per-symbol errors in Status. Unexpected exceptions still propagate. Python clients retain their usual exceptions and `history(on_error="collect")` behavior. See [Excel error messages](environment-variables.md#excel-error-messages).
 
-### Splits, outstanding shares and daily market capitalization
+### Dividends, corporate actions, outstanding shares and daily market capitalization
 
-Use the default client to access all three methods. Both Python clients return the same long-form tables as Excel, grouped by ticker in input order, then by date. The start date is inclusive and the end date is exclusive. Use ISO dates or Python dates. Excel also accepts date cells. Multiple tickers can be comma-separated, supplied as a Python list or entered in an Excel range read column by column.
+Alpaca Basic supports both dividend and corporate action queries. Dividends use the ex-date. Cash dividends report the per-share amount in `Amount`. Stock dividends report additional shares per share in `StockRate`. Missing fields are blank.
+
+`actions` includes all action types returned by Alpaca. It uses the ex-date, then the effective date, then the processing date when earlier choices are unavailable. Each matching requested ticker gets a row. `Details` contains the original record as JSON. Alpaca filters by processing date, so Findatrix requests seven extra days on each side before filtering locally. Events processed outside that buffer may be missed.
+
+Use the default client to access these methods. Both Python clients return the same long-form tables as Excel, grouped by ticker in input order, then by date. The start date is inclusive and the end date is exclusive. Use ISO dates or Python dates. Excel also accepts date cells. Multiple tickers can be comma-separated, supplied as a Python list or entered in an Excel range read column by column.
 
 ```excel
+=FD.DIVIDENDS("AAPL,NVDA,GE",DATE(2020,1,1),DATE(2025,1,1))
+=FD.ACTIONS("AAPL,NVDA,GE",DATE(2020,1,1),DATE(2025,1,1))
 =FD.SPLITS("AAPL,NVDA,GE",DATE(2020,1,1),DATE(2025,1,1))
 =FD.SHARES(A2:A5,DATE(2023,1,1),DATE(2025,1,1))
 =FD.MARKETCAP(A2:A5,DATE(2024,1,1),DATE(2025,1,1))
@@ -28,6 +34,8 @@ from findatrix import SyncClient
 
 client = SyncClient()
 args = (["AAPL", "NVDA"], "2024-01-01", "2025-01-01")
+dividends = client.dividends(*args)
+actions = client.actions(*args)
 splits = client.splits(*args)
 shares = client.shares(*args)
 caps = client.marketcap(*args)
@@ -39,7 +47,7 @@ In an async function, use `client = Client()` and await each call, for example `
 - **Shares** uses cached SEC Company Facts. Date is the measurement date, which may precede FilingDate. For each filing, Findatrix prefers the cover-page count (`dei:EntityCommonStockSharesOutstanding`) and otherwise takes the latest balance-sheet count (`us-gaap:CommonStockSharesOutstanding`). See the [SEC guidance on these tags](https://www.sec.gov/newsroom/whats-new/osd-announcement-2210-dqreminder-entitycommonstocksharesoutstanding). A later filing may report a measurement inside the requested range.
 - **MarketCap** is an estimate in USD for ordinary US shares. It multiplies the raw daily close by the most recent eligible share count, adjusted for splits after its measurement date through the trading day. Reports become eligible the day after filing to avoid using after-hours disclosures at that day's close. The calculation looks back before the requested range and leaves Shares and MarketCap blank before the first eligible count. It uses trading days with Alpaca bars and waits until 4 p.m. New York time plus the applicable SIP delay, even on early-close days.
 
-Alpaca credentials are required for splits and market cap. There is no Yahoo fallback for these methods. Shares and market cap also require `FD_EDGAR_USER_AGENT` in desktop Python. Studio uses the configured EDGAR proxy. If explicitly selecting a provider, use `alpaca` for splits and market cap and `edgar` for shares. Market cap always needs both sources.
+Alpaca credentials are required for dividends, actions, splits and market cap. There is no Yahoo fallback for these methods. Shares and market cap also require `FD_EDGAR_USER_AGENT` in desktop Python. Studio uses the configured EDGAR proxy. If explicitly selecting a provider, use `alpaca` for dividends, actions, splits and market cap and `edgar` for shares. Market cap always needs both sources.
 
 These estimates cannot capture unreported issuance or buybacks. Late or missing events, stale filings, and changes of ticker can distort results. Use single-class common stocks. Company-wide share counts can be unsuitable for multiple share classes, ADRs and funds.
 
@@ -128,6 +136,8 @@ The methods below are available on both clients. See the [provider compatibility
 | `fields(symbol, names=None)` | One symbol and an optional field name or iterable of field names. | Dictionary of all or selected fields. |
 | `field_names(symbol)` | One symbol. | List of available field names. |
 | `price(symbol)` | One symbol, an iterable of symbols, or a comma- or whitespace-delimited string | DataFrame indexed by `Symbol` with one `Price` column, including for a single symbol. |
+| `dividends(symbols, start, end)` | Alpaca cash and stock dividends | One row per dividend |
+| `actions(symbols, start, end)` | All Alpaca corporate actions | One row per matching ticker and action |
 | `splits(symbols, start, end)` | Alpaca forward and reverse splits | One row per ticker and ex-date |
 | `shares(symbols, start, end)` | SEC EDGAR Company Facts | Reported shares by measurement date and filing date |
 | `marketcap(symbols, start, end)` | Alpaca and SEC EDGAR | Estimated market cap per ticker and trading day |
@@ -183,6 +193,8 @@ Yahoo Finance formulas always use a third-party CORS proxy, including on Windows
 | `FD.PRICE(symbols, [provider])` | `Symbol`, `Time`, `Price` |
 | `FD.SNAPSHOT(symbols, [provider])` | `Symbol`, `Price`, `Time`, `Previous Close`, `Daily Change`, `Status` |
 | `FD.HISTORY(symbols, start, end, [frequency], [provider])` | `Symbol`, `Date`, `Close`, `AdjClose`, `Open`, `High`, `Low`, `Volume` |
+| `FD.DIVIDENDS(symbols, start, end)` | `Symbol`, `ExDate`, `Amount`, `DeclarationDate`, `RecordDate`, `PaymentDate`, `Type`, `Currency`, `StockRate`, `Special` |
+| `FD.ACTIONS(symbols, start, end)` | `Symbol`, `Date`, `Action`, `Rate`, `OldRate`, `NewRate`, `ProcessDate`, `Details` |
 | `FD.SPLITS(symbols, start, end)` | `Symbol`, `Date`, `SplitFrom`, `SplitTo`, `Factor` |
 | `FD.SHARES(symbols, start, end)` | `Symbol`, `Date`, `Shares`, `FilingDate` |
 | `FD.MARKETCAP(symbols, start, end)` | `Symbol`, `Date`, `MarketCap`, `Close`, `Shares` |

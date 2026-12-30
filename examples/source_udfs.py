@@ -90,6 +90,20 @@ async def history(
     return await _load_udfs().history(symbols, start, end, frequency, provider)
 
 
+@func(namespace="fd", name="DIVIDENDS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+async def dividends(symbols, start, end):
+    """List Alpaca cash and stock dividends by ex-date. End is exclusive."""
+    return await _load_udfs().dividends(symbols, start, end)
+
+
+@func(namespace="fd", name="ACTIONS")
+@arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
+async def actions(symbols, start, end):
+    """List all Alpaca corporate actions by event date. End is exclusive."""
+    return await _load_udfs().actions(symbols, start, end)
+
+
 @func(namespace="fd", name="SPLITS")
 @arg("symbols", ndim=2, doc="One ticker, a comma-separated list, or a range of tickers.")
 async def splits(symbols, start, end):
