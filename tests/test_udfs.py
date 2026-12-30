@@ -14,14 +14,14 @@ from urllib.parse import parse_qs, urlsplit
 import pandas as pd
 import xlwings as xw
 
-from findatrix import Client, DataError, SyncClient, udfs
+from findatrix import AsyncClient, DataError, Client, udfs
 from findatrix.providers import alpaca, alpha_vantage, fred, sec_edgar, yahoo_transport
 from findatrix.udfs import returns
 
 
 class TextOptionTests(TestCase):
     def test_provider_selection_and_reset(self):
-        for cls in (Client, SyncClient):
+        for cls in (AsyncClient, Client):
             client = cls(provider="  YaHoO ")
             self.assertEqual(client.provider, "yahoo")
             client.provider = " AlPhA_Vantage "
@@ -38,7 +38,7 @@ class TextOptionTests(TestCase):
 
     def test_financial_options_preserve_raw_fields(self):
         source = AsyncMock()
-        client = SyncClient(providers={"edgar": source})
+        client = Client(providers={"edgar": source})
         for value, expected in [(" ALL ", "all"), (" Default ", None), ("NetIncome", "NetIncome")]:
             client.financials("AAPL", statement=" InCome ", frequency=" Q ", fields=value)
             source.financials.assert_awaited_with(
@@ -47,8 +47,8 @@ class TextOptionTests(TestCase):
 
     def test_column_lookup_preserves_headers_and_labels(self):
         frame = pd.DataFrame({"AdjClose": [1, 2], "My Series": [2, 3]})
-        self.assertEqual(Client._plot_columns(frame, " MY series "), ["My Series"])
-        result = SyncClient().returns(frame, " adjCLOSE ", " My Label ", " ARITH ")
+        self.assertEqual(AsyncClient._plot_columns(frame, " MY series "), ["My Series"])
+        result = Client().returns(frame, " adjCLOSE ", " My Label ", " ARITH ")
         self.assertEqual(result.columns.tolist(), [" My Label "])
         self.assertEqual(result.iloc[1, 0], 1)
         self.assertEqual(frame.columns.tolist(), ["AdjClose", "My Series"])
@@ -162,7 +162,7 @@ class FredTests(TestCase):
         <tr><th>Title</th><td>10-Year Treasury</td></tr>
         <tr><th>Series ID</th><td>DGS10</td></tr>
         <tr><th>Date Range</th><td>1962-01-02 to 2026-12-22</td></tr></table>"""
-        client = SyncClient()
+        client = Client()
         for end in ("1951-01-01", "1962-01-02"):
             with self.subTest(end=end), patch.object(fred, "get_text", side_effect=[csv, page]):
                 with self.assertRaisesRegex(DataError, "FRED history for DGS10 starts on 1962-01-02"):
@@ -177,17 +177,17 @@ class FredTests(TestCase):
         missing = DataError("FRED returned HTTP 404")
         csv = "observation_date,DGS10\n2025-01-03,4.5\n2025-01-06,4.6\n"
         with patch.object(fred, "get_text", side_effect=[missing, csv, missing]) as fetch:
-            frame = SyncClient().fred("DGS10", start="2025-01-04", end="2025-01-06")
+            frame = Client().fred("DGS10", start="2025-01-04", end="2025-01-06")
             self.assertTrue(frame.empty)
             self.assertEqual(fetch.await_args_list[1].args[1], "/graph/fredgraph.csv?id=DGS10")
         with patch.object(fred, "get_text", side_effect=missing), self.assertRaisesRegex(DataError, "404"):
-            SyncClient().fred("INVALID", end="2025-01-06")
+            Client().fred("INVALID", end="2025-01-06")
 
     def test_fred_skips_metadata_without_end_or_with_observation_rows(self):
         for csv, end in (("observation_date,DGS10\n", None),
                          ("observation_date,DGS10\n2025-01-01,.\n", "2025-01-02")):
             with patch.object(fred, "get_text", AsyncMock(return_value=csv)) as fetch:
-                frame = SyncClient().fred("DGS10", start="2025-01-01", end=end)
+                frame = Client().fred("DGS10", start="2025-01-01", end=end)
                 fetch.assert_awaited_once()
                 self.assertEqual(len(frame), int(end is not None))
 
@@ -199,7 +199,7 @@ class FredTests(TestCase):
         </table>
         <table id="data-table-observations"><tr><th>2025-01-01</th><td>4.0</td></tr></table>"""
         with patch.object(fred, "get_text", AsyncMock(return_value=page)) as fetch:
-            frame = SyncClient(provider="fred").fred_info(" dgs10 ")
+            frame = Client(provider="fred").fred_info(" dgs10 ")
             self.assertEqual(fetch.call_args.args[:2], (fred.HOST, "/data/DGS10"))
         with (patch.dict("os.environ", {"FD_FRED_PROXY": "https://custom.example/proxy/"}, clear=True),
               patch.object(fred, "sys", MagicMock(platform="emscripten")),
@@ -244,7 +244,7 @@ class FredTests(TestCase):
         ])
         self.assertEqual(fetch.await_count, 2)
         with patch.object(fred, "get_text", AsyncMock(side_effect=csv_files)):
-            result = SyncClient(provider="fred").fred(series_ids=["DGS10", "DGS2"])
+            result = Client(provider="fred").fred(series_ids=["DGS10", "DGS2"])
         self.assertEqual(result.columns.tolist(), ["DGS10", "DGS2"])
         self.assertTrue(pd.isna(result.iloc[0, 1]))
         self.assertTrue(pd.isna(result.iloc[1, 0]))
@@ -252,7 +252,7 @@ class FredTests(TestCase):
     def test_sync_client_requests_fred_aggregation_and_exclusive_end(self):
         csv = "observation_date,DGS10\n2025-01-01,4.63\n2025-02-01,4.45\n"
         with patch.object(fred, "get_text", AsyncMock(return_value=csv)) as fetch:
-            frame = SyncClient(provider="fred").fred("dgs10", "2025-01-01", "2025-02-01", " M ")
+            frame = Client(provider="fred").fred("dgs10", "2025-01-01", "2025-02-01", " M ")
         host, url, _ = fetch.call_args.args
         self.assertEqual(host, fred.HOST)
         self.assertEqual(parse_qs(urlsplit(url).query), {
@@ -287,7 +287,7 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
     async def test_plot_default_selects_the_column_after_date(self):
         history = [["Symbol", "Date", "Close", "AdjClose", "Open"], ["AAPL", 46360, 100, 90, 95]]
         fred_data = [["Date", "DGS10"], [46360, 4.2]]
-        with patch.object(Client, "_plot_figure") as render:
+        with patch.object(AsyncClient, "_plot_figure") as render:
             await udfs.plot(history)
             self.assertEqual(render.call_args.args[1], "Close")
             await udfs.plot(fred_data)
@@ -301,7 +301,7 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
         caller = MagicMock(book_name="PlotPictureTests.xlsx", sheet_name="Prices", address="$L$2")
         history = [["Symbol", "Date", "Close"], ["AAPL", 46360, 100], ["AAPL", 46361, 110]]
         with (patch.object(udfs.xw, "WithScript", create=True) as with_script,
-              patch.object(Client, "plot", new_callable=AsyncMock) as fallback):
+              patch.object(AsyncClient, "plot", new_callable=AsyncMock) as fallback):
             await udfs.plot(history, "Close", caller=caller)
             first = with_script.call_args.kwargs["args"]
             history[-1][-1] = 120
@@ -314,7 +314,7 @@ class PlotPictureTests(IsolatedAsyncioTestCase):
         book.name = caller.book_name
         sheet = book.sheets["Prices"]
         cell = sheet["$L$2"]
-        with patch.object(Client, "_plot_figure") as render:
+        with patch.object(AsyncClient, "_plot_figure") as render:
             udfs.update_plot_picture(book, *first)
             render.assert_not_called()
             udfs.update_plot_picture(book, *latest)
@@ -395,8 +395,8 @@ class ClientReturnTests(TestCase):
         columns = pd.MultiIndex.from_product([["Close"], ["AAPL", "MSFT"]],
                                              names=["Field", "Symbol"])
         history = pd.DataFrame([[100, 50], [110, 100], [99, None]], index=dates, columns=columns)
-        sync = SyncClient(provider="alpaca").returns(history, "Close", "Return close")
-        async_result = asyncio.run(Client(provider="alpaca").returns(
+        sync = Client(provider="alpaca").returns(history, "Close", "Return close")
+        async_result = asyncio.run(AsyncClient(provider="alpaca").returns(
             history, "Close", "Return close",
         ))
         pd.testing.assert_frame_equal(sync, async_result)
@@ -406,11 +406,11 @@ class ClientReturnTests(TestCase):
         self.assertEqual(sync.iloc[1, 1], 1.0)
         self.assertTrue(pd.isna(sync.iloc[2, 1]))
         single = history.xs("AAPL", axis=1, level="Symbol")
-        self.assertAlmostEqual(SyncClient(provider="alpaca").returns(
+        self.assertAlmostEqual(Client(provider="alpaca").returns(
             single, "Close", "Log return", "log",
         ).iloc[1, 0], log(1.1))
         long = pd.DataFrame({"Symbol": ["AAPL", "AAPL", "MSFT"], "Close": [100, 110, 50]})
-        long_result = SyncClient(provider="alpaca").returns(long, "Close", "Return close")
+        long_result = Client(provider="alpaca").returns(long, "Close", "Return close")
         self.assertAlmostEqual(long_result.iloc[1, 0], 0.1)
         self.assertTrue(pd.isna(long_result.iloc[2, 0]))
 
@@ -419,7 +419,7 @@ class ReturnTests(IsolatedAsyncioTestCase):
     async def test_arithmetic_returns_align_and_reset_per_symbol(self):
         history = [["Symbol", "Close", "AdjClose"], ["AAPL", 100, 80],
                    ["AAPL", 110, 96], ["MSFT", 200, 150], ["MSFT", 180, 135]]
-        with patch.object(Client, "returns", wraps=Client.returns) as client_returns:
+        with patch.object(AsyncClient, "returns", wraps=AsyncClient.returns) as client_returns:
             result = await returns(history, "Close", "Return close")
         client_returns.assert_awaited_once()
         self.assertEqual(result[0], ["Return close"])
@@ -588,9 +588,9 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
                                        "FD_EDGAR_PROXY": "invalid proxy URL"}), patch.object(
             sec_edgar, "_cache", sec_edgar.OrderedDict()
         ), patch.object(sec_edgar, "get_json", AsyncMock(return_value=entity)) as fetch:
-            client = Client(provider="edgar")
+            client = AsyncClient(provider="edgar")
             result = await client.filings(320193, forms=[" OWNERSHIP ", " 10-k "], **options)
-            sync = SyncClient(provider="edgar")
+            sync = Client(provider="edgar")
             annual = await asyncio.to_thread(sync.filings, "CIK0000320193", forms="10-K", **options)
         self.assertEqual(result["Form type"].tolist(), ["4", "10-K"])
         self.assertTrue(pd.isna(result.at[0, "Reporting date"]))
@@ -675,10 +675,10 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
         ) as fetch:
             rows = await udfs.financials("CIK320193", statement="cash_flow", **options)
             info = dict((await udfs.info([["CIK320193"]], " EdGar "))[1:])
-            client = Client(provider="edgar")
+            client = AsyncClient(provider="edgar")
             result = await client.financials("CIK320193", **options)
             selected = await client.fields("CIK320193", ["name", "cik"])
-            sync = SyncClient(provider="edgar")
+            sync = Client(provider="edgar")
             sync_result = await asyncio.to_thread(sync.financials, "CIK320193", **options)
             names = await asyncio.to_thread(sync.field_names, "CIK320193")
         day = pd.Timestamp("2024-06-30")
@@ -708,8 +708,8 @@ class SecEdgarWorksheetTests(IsolatedAsyncioTestCase):
             {"0": {"ticker": "AAPL", "cik_str": 320193}}, facts,
         ])) as fetch:
             options = {"start": "2024-01-01", "end": "2025-01-01"}
-            result = await Client(provider="edgar").financials("AAPL", **options)
-            sync = SyncClient(provider="edgar")
+            result = await AsyncClient(provider="edgar").financials("AAPL", **options)
+            sync = Client(provider="edgar")
             sync_result = await asyncio.to_thread(sync.financials, "CIK0000320193", **options)
         self.assertEqual(result.loc[pd.Timestamp("2024-12-31"), "NetIncome"], 123)
         pd.testing.assert_frame_equal(sync_result, result)
@@ -779,7 +779,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
         }}
         with patch.object(alpha_vantage.AlphaVantageProvider, "_query", return_value=payload):
             for premium in (False, True):
-                client = Client(provider="alpha_vantage", alpha_vantage_api_key="key",
+                client = AsyncClient(provider="alpha_vantage", alpha_vantage_api_key="key",
                                 alpha_vantage_premium_data=premium)
                 for end in ("2025-12-31", "2026-01-02"):
                     with self.subTest(premium=premium, end=end), self.assertRaisesRegex(
@@ -806,7 +806,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
         ) as fetch, patch.object(alpha_vantage, "_wait_for_request_slot", AsyncMock()) as pace:
             history = await udfs.history("IBM", "2020-01-01", "2020-01-03", provider="alpha_vantage")
             info = await udfs.info("IBM", "alpha_vantage")
-            client = Client(provider="alpha_vantage", alpha_vantage_premium_data=False,
+            client = AsyncClient(provider="alpha_vantage", alpha_vantage_premium_data=False,
                             alpha_vantage_requests_per_minute=60)
             self.assertEqual(await client.fields("IBM", "Price"), {"Price": 12.5})
         self.assertEqual(history[1], ["IBM", pd.Timestamp("2020-01-02"), 12.5, 8, 10, 14, 9, 100])
@@ -851,7 +851,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
             result = await udfs.financials("ibm", "income", "q", 45292, "2024-06-30",
                                            provider="alpha_vantage")
             with self.assertRaisesRegex(ValueError, "a or q"):
-                await Client(provider="alpha_vantage").financials("IBM", frequency="ttm")
+                await AsyncClient(provider="alpha_vantage").financials("IBM", frequency="ttm")
         host, path, _ = fetch.await_args.args
         self.assertEqual(host, "www.alphavantage.co")
         self.assertEqual(parse_qs(urlsplit(path).query), {
@@ -865,7 +865,7 @@ class AlphaVantageWorksheetTests(IsolatedAsyncioTestCase):
         with patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "test-key"}), patch.object(
             alpha_vantage, "get_json", AsyncMock(return_value={"Information": "Quota for test-key"})
         ), self.assertRaisesRegex(DataError, r"Quota for \[redacted\]"):
-            await Client(provider="alpha_vantage").financials("IBM")
+            await AsyncClient(provider="alpha_vantage").financials("IBM")
 
 
 class MarketFallbackWorksheetTests(IsolatedAsyncioTestCase):
@@ -917,7 +917,7 @@ class AlpacaWorksheetTests(IsolatedAsyncioTestCase):
             clock.now.return_value = now
             quotes = await udfs.price("AAPL", "alpaca")
             await udfs.history("AAPL", "2024-01-02", "2024-01-03", provider="alpaca")
-            client = Client(provider="alpaca", alpaca_realtime_sip=False,
+            client = AsyncClient(provider="alpaca", alpaca_realtime_sip=False,
                             alpaca_requests_per_minute=60)
             await client.price("AAPL")
             await client.history("AAPL", start="2024-01-02", end="2024-01-03")

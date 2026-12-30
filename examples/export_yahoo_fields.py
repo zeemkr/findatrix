@@ -7,14 +7,14 @@ from xlwings import script
 
 
 @script
-async def export_yahoo_fields(book: xw.BookAsync):
+def export_yahoo_fields(book: xw.Book):
     output = book.sheets.active
     symbol = "MSFT"
     client = fd.Client(provider="yahoo")
 
-    names = await client.field_names(symbol)
-    fields = await client.fields(symbol)
-    selected = await client.fields(symbol, ["symbol", "regularMarketPrice"])
+    names = client.field_names(symbol)
+    fields = client.fields(symbol)
+    selected = client.fields(symbol, ["symbol", "regularMarketPrice"])
 
     output["A1"].value = [["Yahoo field", symbol]] + [
         [name, json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value]
@@ -22,4 +22,3 @@ async def export_yahoo_fields(book: xw.BookAsync):
     ]
     output["D1"].value = [["Field name"]] + [[name] for name in names]
     output["F1"].value = [["Selected field", "Value"]] + [[name, value] for name, value in selected.items()]
-    await book.flush()

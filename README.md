@@ -31,47 +31,17 @@ Save the file. On Windows, restart xlwings Studio to register the `FD.*` workshe
 
 ## Python and xlwings Studio
 
-Excel formulas, `Client`, and `SyncClient` ignore capitalization and surrounding spaces in text options. For example, `" YaHoO "` selects Yahoo Finance and `" D "` selects daily history.
+Excel formulas, `Client`, and `AsyncClient` ignore capitalization and surrounding spaces in text options. For example, `" YaHoO "` selects Yahoo Finance and `" D "` selects daily history.
 
-Use the async `Client` in xlwings Studio, Pyodide, or an existing event loop.
-For Excel data, create `client = Client(provider="excel")` and assign
-`client.providers["excel"].book = book`. This requires a qualifying Microsoft 365
-subscription with access to Excel's financial data features.
-
-`Client` and `SyncClient` use explicit credentials first, then environment
-variables, then provider defaults where available. See the
-[credential options and Pyodide setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#credentials-and-pyodide).
-
-In an xlwings Studio workbook script, use `await` to retrieve data and write
-the results to the active worksheet. Run this example on a blank sheet with
-your Alpaca credentials configured in xlwings Studio.
+Use `Client` for synchronous calls in desktop scripts and compatible Pyodide
+sessions. In a browser, this requires `pyodide.ffi.run_sync()` and JavaScript
+Promise Integration (JSPI). In desktop scripts, Yahoo Finance connects directly
+over HTTPS without an API key. Configure credentials for other providers as needed.
 
 ```python
-import xlwings as xw
 from findatrix import Client
-from xlwings import script
 
-
-@script
-async def load_market_data(book: xw.BookAsync):
-    client = Client()
-    sheet = book.sheets.active
-
-    prices = await client.price(["AAPL", "MSFT"])
-    yields = await client.fred("DGS10", start="2025-01-01", end="2025-02-01")
-
-    sheet["A1"].value = prices
-    sheet["D1"].value = yields
-```
-
-For desktop Python, use `SyncClient`. Yahoo Finance connects directly over
-HTTPS and requires no API key. Set any required provider credentials in the
-shell or IDE that runs Python.
-
-```python
-from findatrix import SyncClient
-
-client = SyncClient(provider="alpaca")
+client = Client(provider="alpaca")
 print(client.price("AAPL"))
 
 client.provider = "alpha_vantage"
@@ -82,6 +52,45 @@ print(client.price("AAPL"))
 
 client.provider = None  # Restore method-specific defaults
 ```
+
+Use `AsyncClient` with `await` in async applications, notebooks with a running
+event loop, and Pyodide sessions without synchronous support. Excel worksheet
+functions use `AsyncClient` internally.
+For Excel data, create `client = AsyncClient(provider="excel")` and assign
+`client.providers["excel"].book = book`. This requires a qualifying Microsoft 365
+subscription with access to Excel's financial data features.
+
+`Client` and `AsyncClient` use explicit credentials first, then environment
+variables, then provider defaults where available. See the
+[credential options and Pyodide setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#credentials-and-pyodide).
+
+### xlwings Studio workbook script
+
+Run this script on a blank worksheet. It writes prices to A1 and the FRED
+10-year Treasury yield series to D1. With no provider specified, market
+prices use Alpaca when its credentials are configured and Yahoo Finance otherwise.
+
+```python
+import xlwings as xw
+from findatrix import Client
+from xlwings import script
+
+
+@script
+def load_market_data(book: xw.Book):
+    client = Client()
+    sheet = book.sheets.active
+
+    prices = client.price(["AAPL", "MSFT"])
+    yields = client.fred("DGS10", start="2025-01-01", end="2025-02-01")
+
+    sheet["A1"].value = prices
+    sheet["D1"].value = yields
+```
+
+For linked Stocks data, workbook export helpers, or hosts without synchronous
+Pyodide support, use `AsyncClient` with `xw.BookAsync` and `await`.
+See the [advanced async workbook example](https://github.com/zeemkr/findatrix/blob/main/examples/market_data_async.py).
 
 Both clients treat `provider=""` and whitespace-only names like `provider=None`.
 Assigning any of these values restores the defaults. Market data and instrument fields use Alpaca when both its key and secret
@@ -192,7 +201,7 @@ and can miss buybacks or issuance between reports. See the
 ### Proxy Access in Excel
 
 **Privacy and service availability warning:**
-Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Studio (`Client` and Excel User Defined Functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
+Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Studio (both Python clients and Excel worksheet functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
 
 Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default.
 

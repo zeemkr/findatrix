@@ -19,7 +19,7 @@ class TableProvider:
 
 
 @script
-async def custom_provider(book: xw.BookAsync):
+def custom_provider(book: xw.Book):
     output = book.sheets.active
     aapl_daily = pd.DataFrame(
         [[185, None, 184, 186, 183, 1000], [187, None, 185, 188, 184, 1100]],
@@ -31,11 +31,10 @@ async def custom_provider(book: xw.BookAsync):
         providers={"table": TableProvider({"AAPL": aapl_daily})},
     )
 
-    history = await client.history("AAPL", start="2024-01-01", end="2024-02-01")
-    price = await client.price("AAPL")
+    history = client.history("AAPL", start="2024-01-01", end="2024-02-01")
+    price = client.price("AAPL")
 
     output["A1"].value = "Sample AAPL history"
     output["A2"].value = history
     output["I1"].value = "Sample AAPL price"
     output["I2"].value = price
-    await book.flush()

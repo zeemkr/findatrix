@@ -3,7 +3,7 @@ import os
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import patch
 
-from findatrix import Client, DataError, SyncClient, udfs
+from findatrix import AsyncClient, DataError, Client, udfs
 from findatrix.providers.alpaca import AlpacaProvider
 
 
@@ -20,14 +20,14 @@ class WorksheetErrors(IsolatedAsyncioTestCase):
         self.assertIn("alphavantage.co", guide["Get key"])
         self.assertEqual(guide["Settings"], "FD_ALPHA_VANTAGE_API_KEY")
         with self.assertRaises(DataError):
-            await Client(provider="alpaca").price("IBM")
+            await AsyncClient(provider="alpaca").price("IBM")
 
     async def test_modes_and_unexpected_exceptions(self):
         for mode in (" MeSsAgE ", "", "unknown"):
             os.environ["FD_ERROR_MODE"] = mode
             result = await udfs.history("IBM", "2024-01-01", "2024-01-02", "bad")
             self.assertEqual(result, "Error: frequency must be d, w or m")
-        with patch.object(Client, "fred_info", side_effect=RuntimeError("bug")):
+        with patch.object(AsyncClient, "fred_info", side_effect=RuntimeError("bug")):
             with self.assertRaisesRegex(RuntimeError, "bug"):
                 await udfs.fredinfo("DGS10")
         os.environ["FD_ERROR_MODE"] = " ExCeL "
@@ -53,7 +53,7 @@ class WorksheetErrors(IsolatedAsyncioTestCase):
             ("Unable to reach FRED directly", "FD_FRED_PROXY"),
             ("cors.dev returned HTTP 401", "FD_CORS_DEV_KEY"),
         ]:
-            with self.subTest(error=error), patch.object(Client, "fred_info", side_effect=DataError(error)):
+            with self.subTest(error=error), patch.object(AsyncClient, "fred_info", side_effect=DataError(error)):
                 self.assertIn(expected, str(await udfs.fredinfo("DGS10")))
 
     async def test_configuration_and_date_guidance(self):
@@ -73,7 +73,7 @@ class WorksheetErrors(IsolatedAsyncioTestCase):
             rows = await udfs.snapshot("BAD,IBM", "alpaca")
         self.assertEqual(rows[2][1], 12)
         self.assertTrue(rows[1][-1].startswith("Error: No quote"))
-        with patch.object(Client, "fred_info", side_effect=error):
+        with patch.object(AsyncClient, "fred_info", side_effect=error):
             message = await udfs.fredinfo("DGS10")
         for secret in ("key123", "secret456", "cors789", "hidden"):
             self.assertNotIn(secret, str(rows) + message)
@@ -83,4 +83,4 @@ class PythonErrors(TestCase):
     @patch.dict(os.environ, {"FD_ERROR_MODE": "message"}, clear=True)
     def test_sync_client_still_raises(self):
         with self.assertRaises(DataError):
-            SyncClient(provider="alpha_vantage").price("IBM")
+            Client(provider="alpha_vantage").price("IBM")

@@ -6,9 +6,8 @@ from xlwings import script
 
 
 @script
-async def fred_series_info(book: xw.BookAsync):
+def fred_series_info(book: xw.Book):
     sheet = book.sheets.active
     client = fd.Client(provider="fred")
-    metadata = await client.fred_info("DGS10")
+    metadata = client.fred_info("DGS10")
     sheet["A1"].options(index=False).value = metadata
-    await book.flush()

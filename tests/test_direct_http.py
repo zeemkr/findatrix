@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
 
-from findatrix import Client, DataError
+from findatrix import AsyncClient, DataError
 from findatrix.providers import direct_http, sec_edgar
 
 
@@ -25,7 +25,7 @@ class UserAgentTests(IsolatedAsyncioTestCase):
 
     async def test_native_provider_headers(self):
         agent = "Example test@example.org"
-        client = Client(alpaca_api_key="key", alpaca_api_secret="secret",
+        client = AsyncClient(alpaca_api_key="key", alpaca_api_secret="secret",
                         alpha_vantage_api_key="key", edgar_user_agent=agent)
         with (patch.object(direct_http, "__file__", "/site-packages/findatrix/providers/direct_http.py"),
               patch.object(direct_http.metadata, "version", return_value="1.2.3") as version,

@@ -6,8 +6,7 @@ from xlwings import script
 
 
 @script
-async def instrument_field_names(book: xw.BookAsync, symbol: str = "MSFT"):
+def instrument_field_names(book: xw.Book, symbol: str = "MSFT"):
     client = fd.Client(provider="yahoo")
-    names = await client.field_names(symbol)
+    names = client.field_names(symbol)
     book.sheets.active["A1"].value = [["Field name"], *([name] for name in names)]
-    await book.flush()

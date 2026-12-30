@@ -6,16 +6,16 @@ from xlwings import script
 
 
 @script
-async def financial_statements(book: xw.BookAsync):
+def financial_statements(book: xw.Book):
     output = book.sheets.active
     client = fd.Client(provider="yahoo")
 
-    income = await client.financials("AAPL")
-    balance_sheet = await client.financials(
+    income = client.financials("AAPL")
+    balance_sheet = client.financials(
         "AAPL", statement="balance_sheet", frequency="q"
     )
     cash_flows = {
-        symbol: await client.financials(symbol, statement="cash_flow")
+        symbol: client.financials(symbol, statement="cash_flow")
         for symbol in ("AAPL", "MSFT")
     }
 
@@ -32,7 +32,5 @@ async def financial_statements(book: xw.BookAsync):
             target.value = "No observations returned"
             row += 3
         else:
-            await client.write_financials(data, target=target)
+            target.value = data.T
             row += len(data.columns) + 3
-
-    await book.flush()

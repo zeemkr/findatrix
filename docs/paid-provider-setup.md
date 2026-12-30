@@ -15,7 +15,7 @@ Findatrix supports Alpaca Algo Trader Plus, Alpha Vantage Premium, and managed C
 2. Select the **Paper Trading** account in the Alpaca dashboard. Generate an API key pair from the **API Keys** panel and save the key ID and secret when shown. Findatrix uses the paper account credentials for the asset metadata in Info. [Alpaca dashboard](https://app.alpaca.markets/)
 3. Put the key ID in `FD_ALPACA_API_KEY` and the secret in `FD_ALPACA_API_SECRET`. Set `FD_ALPACA_REALTIME_SIP=true` to enable real-time consolidated SIP for Price, Snapshot, and the quote in Info, and to remove Findatrix's delayed history cutoff. Optionally set `FD_ALPACA_REQUESTS_PER_MINUTE` to the request budget you want Findatrix to observe. Choose a positive integer within your account allowance. [Alpaca market data plans](https://docs.alpaca.markets/us/v1.1/docs/about-market-data-api)
 
-Try `=FD.PRICE("AAPL","alpaca")`. In Python you can override the session settings per client with `alpaca_realtime_sip=True` and `alpaca_requests_per_minute=...` on either `Client` or `SyncClient`. To use Alpaca Basic, omit the SIP setting or set it to `false`.
+Try `=FD.PRICE("AAPL","alpaca")`. In Python you can override the session settings per client with `alpaca_realtime_sip=True` and `alpaca_requests_per_minute=...` on either `AsyncClient` or `Client`. To use Alpaca Basic, omit the SIP setting or set it to `false`.
 
 ## Alpha Vantage Premium
 

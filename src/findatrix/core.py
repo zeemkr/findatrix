@@ -206,7 +206,7 @@ def aggregate(frame, frequency):
     return result.loc[:, list(FIELDS)]
 
 
-class Client:
+class AsyncClient:
     def __init__(self, *, provider=None, providers=None,
                  timeout=30, chunk_days=60, alpaca_api_key=None, alpaca_api_secret=None,
                  alpha_vantage_api_key=None, edgar_user_agent=None, cors_dev_key=None,
@@ -487,7 +487,7 @@ class Client:
     @staticmethod
     async def plot(fd, column=None):
         """Return a Matplotlib figure for a numeric column, grouped by symbol."""
-        return Client._plot_figure(fd, column)
+        return AsyncClient._plot_figure(fd, column)
 
     @staticmethod
     def _plot_columns(fd, column):
@@ -529,7 +529,7 @@ class Client:
 
     @staticmethod
     def _plot_figure(fd, column):
-        columns = Client._plot_columns(fd, column)
+        columns = AsyncClient._plot_columns(fd, column)
         column = columns[0]
         multiple = len(columns) > 1
         if isinstance(fd.columns, pd.MultiIndex):

@@ -6,7 +6,7 @@ from xlwings import script
 
 
 @script
-async def instrument_fields(book: xw.BookAsync, symbol: str = "MSFT"):
+def instrument_fields(book: xw.Book, symbol: str = "MSFT"):
     client = fd.Client(provider="yahoo")
-    fields = await client.fields(symbol, ["symbol", "regularMarketPrice"])
-    await client.write_info(fields, target=book.sheets.active["A1"])
+    fields = client.fields(symbol, ["symbol", "regularMarketPrice"])
+    book.sheets.active["A1"].value = [["Field", "Value"], *map(list, fields.items())]

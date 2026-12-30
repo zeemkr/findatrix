@@ -9,7 +9,7 @@ from xlwings import script
 async def linked_stock_fields(book: xw.BookAsync):
     output = book.sheets.active
     excel = fd.ExcelProvider(book, stock_cells={"AAPL": ("Quotes", "A1")})
-    client = fd.Client(provider="excel", providers={"excel": excel})
+    client = fd.AsyncClient(provider="excel", providers={"excel": excel})
 
     names = await client.field_names("AAPL")
     all_values = await client.fields("AAPL")

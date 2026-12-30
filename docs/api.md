@@ -1,12 +1,12 @@
 # API and provider guide
 
-Use `Client()` in an async script or notebook. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, assign the workbook to `client.providers["excel"].book`.
+Use `Client()` for synchronous calls in desktop scripts and compatible Pyodide sessions. Use `AsyncClient()` with `await` in async code. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, use `AsyncClient` and assign the workbook to `client.providers["excel"].book`.
 
-In regular desktop Python, create `SyncClient()` or `SyncClient(provider="...")` and call its methods directly. With `Client`, await the same retrieval methods. The available methods
+In regular desktop Python, create `Client()` or `Client(provider="...")` and call its methods directly. With `AsyncClient`, await the same retrieval methods. The available methods
 depend on the provider. The synchronous client uses the same credentials,
-paid settings, and return formats as the async client. In Pyodide and other
-contexts with an active event loop, use the async `Client`. In desktop Python,
-`SyncClient(provider="yahoo")` and `Client(provider="yahoo")`
+paid settings, and return formats as the async client. In desktop Python
+with an active event loop, use the async `AsyncClient`. In desktop scripts,
+`Client(provider="yahoo")` and `AsyncClient(provider="yahoo")`
 connect directly over HTTPS without an API key.
 
 ### Worksheet errors
@@ -30,9 +30,9 @@ Use the default client to access these methods. Both Python clients return the s
 ```
 
 ```python
-from findatrix import SyncClient
+from findatrix import Client
 
-client = SyncClient()
+client = Client()
 args = (["AAPL", "NVDA"], "2024-01-01", "2025-01-01")
 dividends = client.dividends(*args)
 actions = client.actions(*args)
@@ -41,7 +41,7 @@ shares = client.shares(*args)
 caps = client.marketcap(*args)
 ```
 
-In an async function, use `client = Client()` and await each call, for example `caps = await client.marketcap(*args)`. For a market cap table starting in D2, use `=FD.PLOT(D2#)`.
+In an async function, use `client = AsyncClient()` and await each call, for example `caps = await client.marketcap(*args)`. For a market cap table starting in D2, use `=FD.PLOT(D2#)`.
 
 - **Splits** uses [Alpaca corporate actions](https://docs.alpaca.markets/us/reference/corporateactions-1). Date is the ex-date. Factor equals new shares divided by old shares. A 1-for-10 reverse split has factor 0.1. The request includes seven days on either side to account for differences between processing dates and ex-dates.
 - **Shares** uses cached SEC Company Facts. Date is the measurement date, which may precede FilingDate. For each filing, Findatrix prefers the cover-page count (`dei:EntityCommonStockSharesOutstanding`) and otherwise takes the latest balance-sheet count (`us-gaap:CommonStockSharesOutstanding`). See the [SEC guidance on these tags](https://www.sec.gov/newsroom/whats-new/osd-announcement-2210-dqreminder-entitycommonstocksharesoutstanding). A later filing may report a measurement inside the requested range.
@@ -53,13 +53,13 @@ These estimates cannot capture unreported issuance or buybacks. Late or missing 
 
 ### Text options
 
-Text options in Excel, `Client`, and `SyncClient` ignore capitalization and leading or trailing spaces. For example, `=FD.PRICE(A2," YaHoO ")` and `SyncClient(provider=" YaHoO ").price("AAPL")` both select Yahoo Finance.
+Text options in Excel, `Client`, and `AsyncClient` ignore capitalization and leading or trailing spaces. For example, `=FD.PRICE(A2," YaHoO ")` and `Client(provider=" YaHoO ").price("AAPL")` both select Yahoo Finance.
 
 This applies to providers, frequencies, statements, EDGAR field modes, filing types, return types, return and plot column selectors, and `on_error`. For example, `" adjclose "` selects `AdjClose`. Internal spaces still matter. Use exact names for raw provider fields. Display names and output headers keep their original spelling.
 
 ### Selecting a provider
 
-Both `Client` and `SyncClient` treat empty and whitespace-only provider names as `None`. For example, `SyncClient(provider="")` starts with method-specific defaults, and `client.provider = " "` restores them after an explicit selection.
+Both `Client` and `AsyncClient` treat empty and whitespace-only provider names as `None`. For example, `Client(provider="")` starts with method-specific defaults, and `client.provider = " "` restores them after an explicit selection.
 
 With `client.provider = None`, both clients check Alpaca credentials at call time for `price()`, `snapshot()`, `history()`, `fields()`, and `field_names()`. Constructor arguments take precedence over environment variables for each credential. If either the key or secret is missing or blank, the call uses Yahoo Finance. This leaves `client.provider` and `DEFAULT_PROVIDERS` unchanged.
 
@@ -74,9 +74,9 @@ Both clients validate names against their registered providers, including custom
 Set `client.provider = None` to select the provider for each method from `findatrix.DEFAULT_PROVIDERS`. This is the initial setting for both clients. For concurrent requests to different providers, use separate clients. Excel formulas select providers independently.
 
 ```python
-from findatrix import SyncClient
+from findatrix import Client
 
-client = SyncClient(provider="yahoo")
+client = Client(provider="yahoo")
 prices = client.price("AAPL")
 client.provider = "edgar"
 income = client.financials("AAPL")
@@ -84,16 +84,93 @@ client.provider = None
 rates = client.fred("DGS10")
 ```
 
-The linked example scripts are standalone xlwings Studio scripts. Open one in the add-in and run its decorated function on a blank worksheet. To test the project source, mount the project's `src` folder at `/findatrix_src` and run the corresponding `*_local.py` file in the same add-in. The local copies load Findatrix from that mount and need `pandas` and `tzdata` in the workbook requirements.
+### xlwings Studio workbook scripts
+
+Add a script to xlwings Studio, paste the example, and run its decorated
+function on a blank worksheet. Use `Client` with `xw.Book` to write DataFrames
+directly. The [market data example](../examples/market_data.py) uses the default
+provider for each request.
+
+```python
+import xlwings as xw
+from findatrix import Client
+from xlwings import script
+
+
+@script
+def load_market_data(book: xw.Book):
+    client = Client()
+    sheet = book.sheets.active
+
+    prices = client.price(["AAPL", "MSFT"])
+    yields = client.fred("DGS10", start="2025-01-01", end="2025-02-01")
+
+    sheet["A1"].value = prices
+    sheet["D1"].value = yields
+```
+
+Other synchronous examples include [market snapshots](../examples/market_snapshot.py),
+[FRED observations](../examples/fred_observations.py), [financial statements](../examples/financial_statements.py)
+and a [custom provider with sample data](../examples/custom_provider.py).
+
+#### Advanced workbook scripts
+
+Use [the async version](../examples/market_data_async.py) when the host cannot
+run synchronous Pyodide calls. For [linked Excel Stocks](../examples/linked_prices.py)
+or [history export helpers](../examples/write_history.py), use `AsyncClient`
+with `xw.BookAsync`. Await each data request and workbook helper.
+
+```python
+import xlwings as xw
+from findatrix import AsyncClient
+from xlwings import script
+
+
+@script
+async def load_market_data_async(book: xw.BookAsync):
+    client = AsyncClient()
+    sheet = book.sheets.active
+
+    prices = await client.price(["AAPL", "MSFT"])
+    yields = await client.fred("DGS10", start="2025-01-01", end="2025-02-01")
+
+    sheet["A1"].value = prices
+    sheet["D1"].value = yields
+```
 
 See [Paid plans and API key setup](paid-provider-setup.md) for enrollment, credentials, and CORS.dev Connections.
 
 ### Credentials and Pyodide
 
-Findatrix uses the same `Client()` in Python, Pyodide and xlwings Studio.
+In a compatible Pyodide notebook or script, including xlwings Studio, use
+`Client` without `await`. This example uses Alpaca credentials from the environment.
+
+```python
+from findatrix import Client
+
+client = Client(provider="alpaca")
+prices = client.price("AAPL")
+history = client.history("AAPL", start="2025-01-01", end="2025-02-01")
+```
+
+The host must support JavaScript Promise Integration (JSPI) and invoke Python
+in a context where [Pyodide run_sync](https://pyodide.org/en/stable/usage/api/python-api/ffi.html#pyodide.ffi.run_sync)
+can suspend execution. Support can vary by browser and how a cell or script
+is launched. If the bridge is unavailable, use the async API instead.
+
+```python
+from findatrix import AsyncClient
+
+prices = await AsyncClient(provider="alpaca").price("AAPL")
+```
+
+Both clients use the same browser networking and proxy settings. No extra
+`requests` installation is needed. Excel worksheet functions still use `AsyncClient`.
+
+Findatrix uses the same `AsyncClient()` in Python, Pyodide and xlwings Studio.
 Configure `book`, `stock_cells` and `price_field` on the Excel provider.
 Findatrix selects the Yahoo connection automatically.
-Both `Client` and `SyncClient` resolve each credential independently. An explicit value
+Both `Client` and `AsyncClient` resolve each credential independently. An explicit value
 takes precedence over the environment. Omit it or pass `None` to use the environment,
 then the provider default if one exists.
 
@@ -106,10 +183,10 @@ then the provider default if one exists.
 | `cors_dev_key` | `FD_CORS_DEV_KEY` | Free proxy route |
 
 ```python
-from findatrix import Client
+from findatrix import AsyncClient
 
 # Supply values from your application's private settings.
-client = Client(alpaca_api_key=key, alpaca_api_secret=secret)
+client = AsyncClient(alpaca_api_key=key, alpaca_api_secret=secret)
 prices = await client.price("AAPL")
 ```
 
@@ -121,7 +198,7 @@ Alpaca and Alpha Vantage use direct HTTPS in both environments.
 
 ### Python retrieval methods
 
-Use the same `frequency` codes in Excel, `Client` and `SyncClient`.
+Use the same `frequency` codes in Excel, `Client` and `AsyncClient`.
 
 | Function | Default | Supported frequencies |
 | --- | --- | --- |
@@ -168,7 +245,7 @@ figure = await client.plot(history, "Close")
 figure = sync_client.plot(returns, "Return close")
 ```
 
-### Client workbook helpers
+### AsyncClient workbook helpers
 
 These methods are async and use xlwings Studio workbook ranges.
 
@@ -179,7 +256,7 @@ These methods are async and use xlwings Studio workbook ranges.
 | `write_history(data, *, target, symbol=None)` | Writes one row per symbol and date. Supply `symbol` for single-symbol history. |
 | `write_financials(data, *, target, transpose=True)` | Writes a financials DataFrame with measures down the rows by default. Use `transpose=False` to keep the original orientation. |
 
-`Client.yahoo_proxy` and `Client.reset_yahoo_proxy()` configure the [Yahoo workbook proxy](#request-sizes-and-errors).
+`AsyncClient.yahoo_proxy` and `AsyncClient.reset_yahoo_proxy()` configure the [Yahoo workbook proxy](#request-sizes-and-errors).
 
 ### Excel worksheet functions
 
@@ -217,11 +294,11 @@ Enter supported choices as quoted text. Argument descriptions list the choices. 
 =FD.FINANCIALS("AAPL", "balance_sheet", "q")
 ```
 
-`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. The `provider` argument description lists the supported providers. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [Client.financials()](financials.md). Missing numeric values appear blank.
+`FD.PRICE` reports the source timestamp as UTC text to the second. For Alpaca, it shows the IEX trade time or the start time of the delayed SIP minute bar used as a fallback. If the source omits the timestamp, the Time cell is blank. The `provider` argument description lists the supported providers. `FD.INFO` writes nested metadata as JSON. Date arguments accept ISO date text (`YYYY-MM-DD`), `DATE(...)`, or date cells in workbooks using the default Excel 1900 date system. For a workbook using the 1904 date system, pass ISO date text. `FD.HISTORY` uses `"d"` (daily, default), `"w"` (weekly), or `"m"` (monthly), with an inclusive start and exclusive end. `FD.FINANCIALS` defaults to annual income statements and uses the same date and frequency rules as [AsyncClient.financials()](financials.md). Missing numeric values appear blank.
 
 `=FD.SNAPSHOT(A2:A10)` returns one row per ticker using the same market provider selection as `FD.PRICE`. Format **Daily Change** as Percentage in Excel. Its value is `Price / Previous Close - 1`. **Time** shows UTC for timestamped quotes and the trading date for Alpha Vantage. Alpaca looks up the daily close before the quote's trading date. A missing value or quote error appears in **Status** for that ticker, so other rows can still return data. Alpha Vantage starts snapshot requests at least 1.1 seconds apart and honors slower configured limits.
 
-The workbook script calls `Client.snapshot()` and writes its DataFrame directly. Use `SyncClient.snapshot()` in blocking Python. [Snapshot workbook script](../examples/market_snapshot.py)
+The workbook script calls `Client.snapshot()` and writes its DataFrame directly. [Snapshot workbook script](../examples/market_snapshot.py)
 
 #### Avoid unnecessary API requests when Excel recalculates
 
@@ -295,8 +372,8 @@ The default is `native`. The dropdown inserts the short code. On Windows, the to
 Desktop Python connects directly. In xlwings Studio, set `FD_FRED_PROXY` to override the shared `FD_CORS_PROXY`. If both are blank, Findatrix uses the built-in CORS proxy.
 
 ```python
-data = await Client(provider="fred").fred("DGS10")
-data = SyncClient(provider="fred").fred("DGS10", "2025-01-01", "2025-04-01", "m")
+data = await AsyncClient(provider="fred").fred("DGS10")
+data = Client(provider="fred").fred("DGS10", "2025-01-01", "2025-04-01", "m")
 ```
 
 #### FD.FRED_SEARCH
@@ -327,7 +404,7 @@ Alpaca connects directly. The Basic plan covers US stocks and ETFs. Price uses t
 
 `FD.INFO` adds the price and UTC timestamp from `FD.PRICE` to Alpaca's asset fields, including name, exchange, status, and tradability. [Alpaca asset API](https://docs.alpaca.markets/us/reference/get-v2-assets-symbol_or_asset_id)
 
-From Python, use `Client(provider="alpaca")` with the same environment variables. To select Alpaca on an existing client, set `client.provider = "alpaca"`.
+From Python, use `AsyncClient(provider="alpaca")` with the same environment variables. To select Alpaca on an existing client, set `client.provider = "alpaca"`.
 
 #### Alpaca paid settings
 
@@ -343,7 +420,7 @@ These settings are independent. A current-day historical bar can still change un
 In Python, constructor options override the environment for that client:
 
 ```python
-client = Client(
+client = AsyncClient(
     provider="alpaca",
     alpaca_requests_per_minute=10_000,
     alpaca_realtime_sip=True,
@@ -385,7 +462,7 @@ The settings are independent. An unset request limit uses the 1.1-second default
 In Python, the equivalent constructor options override the environment for that client:
 
 ```python
-client = Client(
+client = AsyncClient(
     provider="alpha_vantage",
     alpha_vantage_requests_per_minute=75,
     alpha_vantage_premium_data=True,
@@ -396,7 +473,7 @@ overview = await client.fields("IBM")
 
 Use your actual plan limit in place of `75`. With premium data enabled, `fields()` uses Alpha Vantage's company overview field names, such as `Name` and `MarketCapitalization`, and returns their reported values.
 
-`FD.PRICE` uses the end-of-day quote and shows the trading date in `Time`. `FD.INFO` shows the free quote fields, such as open, high, low, volume, and previous close. `FD.HISTORY` uses the latest 100 daily bars available and leaves `AdjClose` blank. Weekly and monthly bars are aggregated from those daily bars. Price and history make one request per symbol. These same capabilities are available from `Client(provider="alpha_vantage")`. [Alpha Vantage price and history documentation](https://www.alphavantage.co/documentation/#daily)
+`FD.PRICE` uses the end-of-day quote and shows the trading date in `Time`. `FD.INFO` shows the free quote fields, such as open, high, low, volume, and previous close. `FD.HISTORY` uses the latest 100 daily bars available and leaves `AdjClose` blank. Weekly and monthly bars are aggregated from those daily bars. Price and history make one request per symbol. These same capabilities are available from `AsyncClient(provider="alpha_vantage")`. [Alpha Vantage price and history documentation](https://www.alphavantage.co/documentation/#daily)
 
 #### SEC EDGAR setup
 
@@ -430,10 +507,10 @@ Excel spill. Desktop Python uses direct HTTPS with `FD_EDGAR_USER_AGENT`.
 In xlwings Studio, the async client uses the EDGAR proxy settings below.
 
 ```python
-from findatrix import Client, SyncClient
+from findatrix import AsyncClient, Client
 
-annual = SyncClient(provider="edgar").filings("AAPL", forms="10-k")
-selected = await Client(provider="edgar").filings(
+annual = Client(provider="edgar").filings("AAPL", forms="10-k")
+selected = await AsyncClient(provider="edgar").filings(
     320193, forms=["10-k", "proxy"], start="2025-01-01", end="2026-01-01",
 )
 ```
@@ -446,7 +523,7 @@ SEC EDGAR requires no API key. It supplies common USD measures from standard US-
 =FD.FINANCIALS("CIK0000320193", "balance_sheet", "q", , , "edgar")
 ```
 
-`FD.INFO` returns the legal name, CIK, tickers, exchanges, SIC code and description, filer category, fiscal year-end, state of incorporation, website where reported, and the latest filing reference. It shares the SEC Submissions cache with `FD.FINANCIALS` in all-fields mode. Desktop Python exposes the same information through `Client.fields()`, `SyncClient.fields()`, and `field_names()`.
+`FD.INFO` returns the legal name, CIK, tickers, exchanges, SIC code and description, filer category, fiscal year-end, state of incorporation, website where reported, and the latest filing reference. It shares the SEC Submissions cache with `FD.FINANCIALS` in all-fields mode. Desktop Python exposes the same information through `AsyncClient.fields()`, `Client.fields()`, and `field_names()`.
 
 The default CORS proxy is `https://proxy.cors.dev/`. To choose a compatible HTTPS URL prefix, set `FD_EDGAR_PROXY` for EDGAR or `FD_CORS_PROXY` for both EDGAR and Yahoo as a **Local** environment variable in xlwings Studio and restart the add-in. The proxy must accept the SEC URL appended to the prefix and support SEC fair-access requirements and Company Facts response sizes. It can see the public filing requests and responses. [SEC fair-access guidance](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)
 
@@ -460,14 +537,14 @@ For **as-filed numeric line items**, pass `"all"` as the final worksheet argumen
 
 All mode reads the current-period column of the requested primary statement rendered by EDGAR for each original 10-K (annual) or 10-Q (quarterly) in the date window. It includes company-specific lines where displayed and preserves the labels, values, and scale as shown. The Excel result adds a **Reported units and period** row. Quarterly cash flows can be year-to-date, and unreported values stay blank. Start with a short date range since each filing requires its own report downloads.
 
-In desktop Python, set `FD_EDGAR_USER_AGENT` to your name or organization and contact email (for example, `Example Research analyst@example.com`). Both clients send it to the SEC as the `User-Agent` header and connect directly over HTTPS. When `Client` runs in xlwings Studio it uses the proxy described above.
+In desktop Python, set `FD_EDGAR_USER_AGENT` to your name or organization and contact email (for example, `Example Research analyst@example.com`). Both clients send it to the SEC as the `User-Agent` header and connect directly over HTTPS. When `AsyncClient` runs in xlwings Studio it uses the proxy described above.
 
 ```python
-from findatrix import Client, SyncClient
+from findatrix import AsyncClient, Client
 
-income = SyncClient(provider="edgar").financials("AAPL")
-balance = await Client(provider="edgar").financials("AAPL", statement="balance_sheet")
-as_filed = SyncClient(provider="edgar").financials(
+income = Client(provider="edgar").financials("AAPL")
+balance = await AsyncClient(provider="edgar").financials("AAPL", statement="balance_sheet")
+as_filed = Client(provider="edgar").financials(
     "AAPL", start="2025-01-01", end="2026-01-01", fields="all",
 )
 ```
@@ -490,9 +567,9 @@ Restart xlwings Studio after changing files in the mounted source folder so Pyth
 Excel resolves each symbol and creates a temporary linked Stocks cell to read its quote. Yahoo quotes use chart metadata.
 
 ```python
-from findatrix import Client
+from findatrix import AsyncClient
 
-client = Client(provider="excel")
+client = AsyncClient(provider="excel")
 client.providers["excel"].book = book
 
 apple_price = await client.price("AAPL")
@@ -513,7 +590,7 @@ excel = ExcelProvider(
     stock_cells={"AAPL": ("Quotes", "A1"), "MSFT": ("Quotes", "A2")},
 )
 
-mapped_client = Client(provider="excel", providers={"excel": excel})
+mapped_client = AsyncClient(provider="excel", providers={"excel": excel})
 apple_price = await mapped_client.price("AAPL")
 watchlist = await mapped_client.price("AAPL, MSFT")
 ```
@@ -574,23 +651,36 @@ Pass `retrieved_on` as a Python date or ISO date string to export quotes as `Sym
 `financials()` accepts one symbol per call. Alpha Vantage, SEC EDGAR, and Yahoo Finance support financials in workbook clients and desktop Python. Use separate calls to retrieve statements for several symbols.
 
 ```python
-client.provider = "yahoo"
-income = await client.financials("AAPL")
-balance_sheet = await client.financials(
+from findatrix import Client
+
+client = Client(provider="yahoo")
+income = client.financials("AAPL")
+balance_sheet = client.financials(
     "AAPL", statement="balance_sheet", frequency="q"
 )
 cash_flows = {
-    symbol: await client.financials(symbol, statement="cash_flow")
+    symbol: client.financials(symbol, statement="cash_flow")
     for symbol in ("AAPL", "MSFT")
 }
 ```
 
-`write_financials(data, *, target, transpose=True)` writes a financial statement to Excel. By default, measures are rows and dates are columns. Pass `transpose=False` to keep the original layout with dates as rows and measures as columns.
+In a synchronous workbook script, write the transposed DataFrame to display
+measures down the rows and dates across the columns.
 
 ```python
 sheet = book.sheets.active
-await client.write_financials(income, target=sheet["A1"])
-await client.write_financials(balance_sheet, target=sheet["J1"], transpose=False)
+sheet["A1"].value = income.T
+```
+
+In an advanced async workbook script, use `AsyncClient.write_financials()`.
+Pass `transpose=False` to keep dates down the rows.
+
+```python
+from findatrix import AsyncClient
+
+client = AsyncClient(provider="yahoo")
+income = await client.financials("AAPL")
+await client.write_financials(income, target=book.sheets.active["A1"])
 ```
 
 See the [financial statements guide](financials.md) for supported frequencies, date ranges, and field selection, or run the [financial statements script](../examples/financial_statements.py).
@@ -623,7 +713,7 @@ class TableProvider:
 
 # aapl_daily has the six documented columns and a naive DatetimeIndex
 client = Client(provider="table", providers={"table": TableProvider({"AAPL": aapl_daily})})
-history = await client.history("AAPL", start="2024-01-01", end="2024-02-01")
+history = client.history("AAPL", start="2024-01-01", end="2024-02-01")
 ```
 
 Return one row per exchange-local date with the six numeric fields, using missing values for unavailable data. The client handles field order, alignment and weekly/monthly aggregation. A custom mapping entry with an existing name replaces that provider for the client.
@@ -637,7 +727,7 @@ select the cell, choose **Stocks** on the **Data** tab, and confirm the match.
 Map the linked cell when creating the client. These reads leave it intact.
 
 ```python
-client = Client(provider="excel")
+client = AsyncClient(provider="excel")
 client.providers["excel"].book = book
 client.providers["excel"].stock_cells = {"AAPL": ("Quotes", "A1")}
 names = await client.field_names("AAPL")                       # list[str]
@@ -689,7 +779,7 @@ on the instrument. Field-level Excel errors are retained in the snapshot.
 
 With `provider="yahoo"`, the same interface returns Yahoo chart metadata.
 Both built-in providers require a running Excel host. `Symbol.history()` takes
-the same dates and frequency as `Client.history()` and uses the bound symbol.
+the same dates and frequency as `AsyncClient.history()` and uses the bound symbol.
 
 Excel ticker information resolves bare symbols using STOCKHISTORY in a temporary
 cell. It reads the default listing identifier when Excel returns a qualified
@@ -705,7 +795,7 @@ all keys. Names are case-sensitive. Missing requested keys return None.
 Use `write_info()` to save an instrument snapshot as a `Field | Value` table starting at an Excel cell. Nested dictionaries and lists are written as JSON.
 
 ```python
-client = Client()
+client = AsyncClient()
 sheet = book.sheets.active
 await client.write_info(excel_info, target=sheet["A1"])
 await client.write_info(yahoo_info, target=sheet["D1"])

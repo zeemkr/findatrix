@@ -3,7 +3,7 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from findatrix import Client, DataError, SyncClient, udfs
+from findatrix import AsyncClient, DataError, Client, udfs
 from findatrix.providers.alpaca import AlpacaProvider
 
 
@@ -20,7 +20,7 @@ class CorporateActionTests(IsolatedAsyncioTestCase):
             dict(CASH, ex_date=DATES[1]), dict(CASH, special=True, rate=1)]}}
         with patch.object(AlpacaProvider, "_request", side_effect=[
                 dict(PAGE, next_page_token="next"), second]) as request:
-            result = await Client().dividends("b,A,b", *DATES)
+            result = await AsyncClient().dividends("b,A,b", *DATES)
         first, last = [parse_qs(urlsplit(c.args[0]).query) for c in request.await_args_list]
         self.assertEqual(first["types"], ["cash_dividend,stock_dividend"])
         self.assertEqual(first["symbols"], ["B,A"])
@@ -37,7 +37,7 @@ class CorporateActionTests(IsolatedAsyncioTestCase):
                                          effective_date="2024-01-03", rate=50)],
                       forward_splits=[dict(symbol="B", ex_date=DATES[1], old_rate=1, new_rate=2)])
         with patch.object(AlpacaProvider, "_request", return_value={"corporate_actions": groups}) as req:
-            result = await Client().actions(["C", "A", "B"], *DATES)
+            result = await AsyncClient().actions(["C", "A", "B"], *DATES)
         self.assertNotIn("types", parse_qs(urlsplit(req.await_args.args[0]).query))
         self.assertEqual(result.Symbol.tolist(), ["C", "C", "A", "A", "B", "B"])
         self.assertEqual(result.Action.tolist(), ["cash_merger", "name_change", "cash_dividend",
@@ -60,15 +60,15 @@ class CorporateActionTests(IsolatedAsyncioTestCase):
         bad = {"corporate_actions": {"cash_dividends": [dict(CASH, rate="nan")]}}
         with patch.object(AlpacaProvider, "_request", return_value=bad):
             with self.assertRaises(DataError):
-                await Client().dividends("A", *DATES)
+                await AsyncClient().dividends("A", *DATES)
         with patch.object(AlpacaProvider, "_request", return_value=dict(PAGE, next_page_token="x")):
             with self.assertRaisesRegex(DataError, "page token"):
-                await Client().actions("A", *DATES)
+                await AsyncClient().actions("A", *DATES)
 
 
 class SyncActionsTests(TestCase):
     def test_multiple_batches_empty(self):
-        client = SyncClient(provider="alpaca")
+        client = Client(provider="alpaca")
         for method in (client.actions, client.dividends):
             with patch.object(AlpacaProvider, "_request", return_value={"corporate_actions": {}}) as req:
                 result = method([f"T{i}" for i in range(51)], *DATES)

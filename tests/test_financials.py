@@ -5,7 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 import pandas as pd
 
-from findatrix import Client
+from findatrix import AsyncClient
 from findatrix.providers import financials as f
 from findatrix.providers import yahoo_transport
 
@@ -20,7 +20,7 @@ class FinancialTests(IsolatedAsyncioTestCase):
                 return json.dumps({'timeseries': {'error': None, 'result': [{key: rows}]}})
             yield fetch
 
-        client = Client(provider="yahoo")
+        client = AsyncClient(provider="yahoo")
         cases = (
             ('balance_sheet', 'q', 'quarterly', 'TotalAssets'),
             ('cash_flow', 'ttm', 'trailing', 'OperatingCashFlow'),

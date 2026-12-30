@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 import json
 
-from findatrix import Client, SyncClient, udfs
+from findatrix import AsyncClient, Client, udfs
 from findatrix.providers import fred, sec_edgar
 from findatrix.providers.cors_proxy import cors_dev_headers
 from findatrix.providers.base import DataError
@@ -22,7 +22,7 @@ class TestCorsDevConnection(unittest.IsolatedAsyncioTestCase):
               patch.object(sec_edgar, "_cached_json", AsyncMock(return_value={})) as edgar_proxy,
               patch.dict("os.environ", {"FD_FRED_PROXY": "https://proxy.cors.dev/",
                                        "FD_EDGAR_PROXY": "https://proxy.cors.dev/"})):
-            client = Client(cors_dev_key="override")
+            client = AsyncClient(cors_dev_key="override")
             client.provider = "yahoo"
             await client.price("AAPL")
             client.provider = None
@@ -72,7 +72,7 @@ class TestProxyConfiguration(unittest.TestCase):
             "FD_CORS_PROXY": shared, "FD_YAHOO_PROXY": " ", "FD_EDGAR_PROXY": "",
         }, clear=True):
             self.assertEqual(udfs._market_client("yahoo").yahoo_proxy, shared)
-            client = Client(provider="yahoo", yahoo_proxy=None)
+            client = AsyncClient(provider="yahoo", yahoo_proxy=None)
             self.assertIsNone(client.yahoo_proxy)
             client.reset_yahoo_proxy()
             self.assertEqual(client.yahoo_proxy, shared)
@@ -82,7 +82,7 @@ class TestProxyConfiguration(unittest.TestCase):
                 "FD_YAHOO_PROXY": "https://yahoo-proxy.example/",
                 "FD_EDGAR_PROXY": "https://edgar-proxy.example/sec/",
             }):
-                self.assertEqual(Client(provider="yahoo").yahoo_proxy,
+                self.assertEqual(AsyncClient(provider="yahoo").yahoo_proxy,
                                  "https://yahoo-proxy.example/")
                 self.assertEqual(sec_edgar._proxy(), ("edgar-proxy.example", "/sec/"))
 
@@ -116,7 +116,7 @@ class TestYahooSyncClient(unittest.TestCase):
                 },
             }]}})
 
-        client = SyncClient(provider="yahoo", yahoo_proxy=None, timeout=10)
+        client = Client(provider="yahoo", yahoo_proxy=None, timeout=10)
         with (patch.object(transport, "get_text", AsyncMock(side_effect=response)) as direct,
               patch.object(transport, "_proxy_fetch", AsyncMock()) as proxy):
             self.assertEqual(client.price("AAPL").iloc[0, 0], 100)

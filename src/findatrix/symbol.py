@@ -1,5 +1,5 @@
 """A symbol-first interface for one instrument in xlwings Studio."""
-from .core import Client, _option
+from .core import AsyncClient, _option
 from .providers.yahoo_transport import CONFIGURED_YAHOO_PROXY
 
 
@@ -21,7 +21,7 @@ class Symbol:
             if self._provider == "excel" and book is None:
                 import xlwings as xw
                 book = await xw.books.get_active()
-            self._client = Client(provider=self._provider, yahoo_proxy=self._yahoo_proxy)
+            self._client = AsyncClient(provider=self._provider, yahoo_proxy=self._yahoo_proxy)
             if self._provider == "excel":
                 self._client.providers["excel"].book = book
         return self._client

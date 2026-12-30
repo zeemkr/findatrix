@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from findatrix import Client, DataError, SyncClient, udfs
+from findatrix import AsyncClient, DataError, Client, udfs
 from findatrix.providers.alpaca import AlpacaProvider
 from findatrix.providers.sec_edgar import SecEdgarProvider
 
@@ -35,13 +35,13 @@ class MarketCapTests(IsolatedAsyncioTestCase):
         with (patch.object(AlpacaProvider, "closes", return_value={day(3): 34}),
               patch.object(AlpacaProvider, "splits") as splits,
               patch.object(SecEdgarProvider, "shares", return_value=[])):
-            frame = await Client(provider="alpaca").marketcap("A", day(2), day(5))
+            frame = await AsyncClient(provider="alpaca").marketcap("A", day(2), day(5))
             self.assertTrue(frame.MarketCap.isna().all())
             self.assertEqual(frame.Close.tolist(), [34])
             splits.assert_not_awaited()
 
     async def test_paginated_splits_filter_on_ex_date(self):
-        client = Client(provider="alpaca")
+        client = AsyncClient(provider="alpaca")
         pages = [
             {"corporate_actions": {"forward_splits": [split("A", 2, 1, 4), split("B", 6, 1, 2)]},
              "next_page_token": "another"},
@@ -60,7 +60,7 @@ class MarketCapTests(IsolatedAsyncioTestCase):
         payload = {"corporate_actions": {"forward_splits": [split("A", 2, 0, 2)]}}
         with patch.object(AlpacaProvider, "_request", return_value=payload):
             with self.assertRaisesRegex(DataError, "split record"):
-                await Client().splits("A", day(1), day(5))
+                await AsyncClient().splits("A", day(1), day(5))
 
     async def test_share_facts(self):
         def fact(end, filed, val):
@@ -72,7 +72,7 @@ class MarketCapTests(IsolatedAsyncioTestCase):
                 fact(2, 4, 115), fact(1, 8, 110), fact(6, 8, 125)]}}}}
         with (patch.object(SecEdgarProvider, "_resolve_cik", return_value="123"),
               patch.object(SecEdgarProvider, "_fetch", return_value={"facts": facts}) as fetch):
-            frame = await Client().shares(["a", "B"], day(3), day(9))
+            frame = await AsyncClient().shares(["a", "B"], day(3), day(9))
         self.assertEqual(frame.Shares.tolist(), [120, 125, 120, 125])
         self.assertEqual(frame.FilingDate.dt.day.tolist(), [4, 8, 4, 8])
         self.assertTrue(fetch.await_args.args[0].endswith("CIK0000000123.json"))
@@ -94,7 +94,7 @@ class MarketCapTests(IsolatedAsyncioTestCase):
         self.assertEqual([r[0] for r in rows[1:]], list("AAABBB"))
         self.assertEqual([c.args[-1] for c in fetch.await_args_list], ["raw", "raw"])
         splits.assert_awaited_once_with(["A", "B"], day(1), day(6))
-        self.assertEqual(Client._plot_columns(pd.DataFrame(rows[1:], columns=rows[0]), None), ["MarketCap"])
+        self.assertEqual(AsyncClient._plot_columns(pd.DataFrame(rows[1:], columns=rows[0]), None), ["MarketCap"])
 
     async def test_incomplete_day(self):
         ny = ZoneInfo("America/New_York")
@@ -108,10 +108,10 @@ class MarketCapTests(IsolatedAsyncioTestCase):
     async def test_excel_and_validation(self):
         for name in ("splits", "shares", "marketcap"):
             with self.assertRaisesRegex(ValueError, "precede"):
-                await getattr(Client(), name)("A", day(2), day(2))
+                await getattr(AsyncClient(), name)("A", day(2), day(2))
             with self.assertRaisesRegex(DataError, "does not support"):
-                await getattr(Client(provider="yahoo"), name)("A", day(1), day(2))
-            with patch.object(Client, name, return_value=pd.DataFrame(columns=["Symbol", "Date"])) as fn:
+                await getattr(AsyncClient(provider="yahoo"), name)("A", day(1), day(2))
+            with patch.object(AsyncClient, name, return_value=pd.DataFrame(columns=["Symbol", "Date"])) as fn:
                 result = await getattr(udfs, name)([["a", "c"], ["b", "d"]], 45292, 45294)
                 fn.assert_awaited_once_with(["a", "b", "c", "d"], day(1), day(3))
                 self.assertEqual(result, [["Symbol", "Date"]])
@@ -120,7 +120,7 @@ class MarketCapTests(IsolatedAsyncioTestCase):
 class SyncTests(TestCase):
     def test_delegation(self):
         for name in ("shares", "splits", "marketcap"):
-            with patch.object(Client, name, new_callable=AsyncMock) as method:
-                result = getattr(SyncClient(), name)("A,B", start=day(1), end=day(5))
+            with patch.object(AsyncClient, name, new_callable=AsyncMock) as method:
+                result = getattr(Client(), name)("A,B", start=day(1), end=day(5))
                 method.assert_awaited_once_with("A,B", day(1), day(5))
                 self.assertIs(result, method.return_value)

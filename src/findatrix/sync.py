@@ -1,26 +1,57 @@
 """Blocking access to Findatrix's workbook-independent providers."""
 
 import asyncio
+from importlib import import_module
+from inspect import CORO_CREATED, getcoroutinestate
+import sys
 
-from .core import Client
+from .core import AsyncClient
+
+
+_PYODIDE_ERROR = (
+    "Client requires pyodide.ffi.run_sync and a JSPI-enabled calling context. "
+    "Use await with AsyncClient here."
+)
+
+
+def _run_pyodide(method, *args, **kwargs):
+    try:
+        run_sync = getattr(import_module("pyodide.ffi"), "run_sync", None)
+    except ImportError as exc:
+        raise RuntimeError(_PYODIDE_ERROR) from exc
+    if not callable(run_sync):
+        raise RuntimeError(_PYODIDE_ERROR)
+
+    coro = method(*args, **kwargs)
+    try:
+        return run_sync(coro)
+    except Exception as exc:
+        # An unsupported calling context rejects the coroutine before it starts.
+        # Preserve exceptions from the provider once execution has begun.
+        if getcoroutinestate(coro) == CORO_CREATED:
+            coro.close()
+            raise RuntimeError(_PYODIDE_ERROR) from exc
+        raise
 
 
 def _run(method, *args, **kwargs):
+    if sys.platform == "emscripten":
+        return _run_pyodide(method, *args, **kwargs)
     try:
         asyncio.get_running_loop()
     except RuntimeError:
         pass
     else:
-        raise RuntimeError("SyncClient needs a blocking Python context. Use await with Client here.")
+        raise RuntimeError("Client needs a blocking Python context. Use await with AsyncClient here.")
     return asyncio.run(method(*args, **kwargs))
 
 
-class SyncClient:
-    """Read financial data from desktop Python without awaiting each call."""
+class Client:
+    """Call AsyncClient synchronously in desktop scripts and compatible Pyodide hosts."""
 
     def __init__(self, *, provider=None, **options):
-        """Accept the same provider configuration as Client."""
-        self._client = Client(provider=provider, **options)
+        """Accept the same provider configuration as AsyncClient."""
+        self._client = AsyncClient(provider=provider, **options)
 
     @property
     def provider(self) -> str | None:

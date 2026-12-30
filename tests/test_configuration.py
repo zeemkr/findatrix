@@ -2,31 +2,31 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from findatrix import DEFAULT_PROVIDERS, Client, DataError, SyncClient, udfs
+from findatrix import DEFAULT_PROVIDERS, AsyncClient, DataError, Client, udfs
 from findatrix.providers import alpaca, alpha_vantage, sec_edgar
 from findatrix.providers.cors_proxy import cors_dev_headers
 
 
 class ConfigurationTests(unittest.IsolatedAsyncioTestCase):
     async def test_excel_requires_book_only_on_use(self):
-        client = Client(provider="excel")
+        client = AsyncClient(provider="excel")
         for operation in (client.price, client.fields, client.field_names):
             with self.assertRaisesRegex(DataError, "book"):
                 await operation("AAPL")
         with self.assertRaisesRegex(DataError, "book"):
             await client.history("AAPL", start="2024-01-01", end="2024-01-05")
         with self.assertRaises(TypeError):
-            Client(object())
+            AsyncClient(object())
         for name in ("book", "stock_cells", "price_field"):
             with self.assertRaises(TypeError):
-                Client(**{name: object()})
+                AsyncClient(**{name: object()})
 
     async def test_credentials_are_independent_per_client_and_per_setting(self):
         env = {"FD_ALPACA_API_KEY": "env-key", "FD_ALPACA_API_SECRET": "env-secret"}
         with (patch.dict("os.environ", env, clear=True),
               patch.object(alpaca, "get_json", AsyncMock(return_value={})) as fetch):
-            first = Client(alpaca_api_key="first")
-            second = Client(alpaca_api_secret="second")
+            first = AsyncClient(alpaca_api_key="first")
+            second = AsyncClient(alpaca_api_secret="second")
             for client, key, secret in [(first, "first", "env-secret"),
                                         (second, "env-key", "second")]:
                 await client.providers["alpaca"]._request("/test")
@@ -38,7 +38,7 @@ class ConfigurationTests(unittest.IsolatedAsyncioTestCase):
         env = {"FD_EDGAR_USER_AGENT": "environment", "FD_CORS_DEV_KEY": "env-key"}
         with (patch.dict("os.environ", env, clear=True),
               patch.object(sec_edgar, "_cached_json", AsyncMock(return_value={})) as fetch):
-            client = Client(edgar_user_agent="Example test@example.org")
+            client = AsyncClient(edgar_user_agent="Example test@example.org")
             client.providers["excel"].book = object()
             await client.providers["edgar"]._fetch("https://data.sec.gov/test", 60)
             self.assertEqual(fetch.await_args.args[3], "Example test@example.org")
@@ -52,7 +52,7 @@ class ConfigurationTests(unittest.IsolatedAsyncioTestCase):
         with (patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "env-key"}, clear=True),
               patch.object(alpha_vantage, "_wait_for_request_slot", AsyncMock()),
               patch.object(alpha_vantage, "get_json", AsyncMock(return_value=quote)) as fetch):
-            client = SyncClient(provider="alpha_vantage", alpha_vantage_api_key="explicit")
+            client = Client(provider="alpha_vantage", alpha_vantage_api_key="explicit")
             client.price("IBM")
             self.assertEqual(parse_qs(urlsplit(fetch.await_args.args[1]).query)["apikey"], ["explicit"])
 
@@ -64,7 +64,7 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(env.stop)
 
     async def test_market_defaults_and_explicit_selection(self):
-        client = Client()
+        client = AsyncClient()
         market = ("price", "snapshot", "history", "fields", "field_names")
         for method in market:
             self.assertEqual(client._resolve_provider(method)[0], "yahoo")
@@ -81,10 +81,10 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_partial_credentials_and_provider_errors(self):
         for key, secret in [("key", None), (None, "secret"), (" ", "secret")]:
-            client = Client(alpaca_api_key=key, alpaca_api_secret=secret)
+            client = AsyncClient(alpaca_api_key=key, alpaca_api_secret=secret)
             self.assertEqual(client._resolve_provider("history")[0], "yahoo")
         with patch.dict("os.environ", {"FD_ALPACA_API_SECRET": "secret"}):
-            client = Client(alpaca_api_key="key")
+            client = AsyncClient(alpaca_api_key="key")
             with patch.object(client.providers["alpaca"], "price", AsyncMock(side_effect=DataError("denied"))), \
                     patch.object(client.providers["yahoo"], "price", AsyncMock()) as yahoo:
                 with self.assertRaisesRegex(DataError, "denied"):
@@ -99,8 +99,8 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
               patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value={
                   "regularMarketPrice": 25, "regularMarketTime": 1704153600,
               })) as yahoo):
-            client = Client()
-            configured = Client(alpha_vantage_api_key="key")
+            client = AsyncClient()
+            configured = AsyncClient(alpha_vantage_api_key="key")
             for method in methods:
                 self.assertEqual(client._resolve_provider(method)[0], "yahoo")
                 self.assertEqual(configured._resolve_provider(method)[0], "alpha_vantage")
@@ -109,7 +109,7 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(guide["Settings"], "FD_ALPHA_VANTAGE_API_KEY")
             with patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": "env-key"}):
                 self.assertEqual(client._resolve_provider("price")[0], "alpha_vantage")
-                self.assertEqual(Client(alpha_vantage_api_key="")._resolve_provider("price")[0], "yahoo")
+                self.assertEqual(AsyncClient(alpha_vantage_api_key="")._resolve_provider("price")[0], "yahoo")
                 with patch.object(client.providers["alpha_vantage"], "price", AsyncMock(side_effect=DataError("quota"))):
                     with self.assertRaisesRegex(DataError, "quota"):
                         await client.price("IBM")
@@ -118,7 +118,7 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
     def test_nonmarket_defaults_never_fall_back(self):
         with (patch.dict(DEFAULT_PROVIDERS, financials="alpha_vantage"),
               patch.dict("os.environ", {"FD_ALPHA_VANTAGE_API_KEY": ""})):
-            client = SyncClient()
+            client = Client()
             with self.assertRaisesRegex(DataError, "FD_ALPHA_VANTAGE_API_KEY"):
                 client.financials("IBM")
 
@@ -133,7 +133,7 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
         with (patch.dict(DEFAULT_PROVIDERS, price="custom"),
               patch("findatrix.core.FALLBACK_MARKET_PROVIDER", "alpha_vantage"),
               patch.object(alpha_vantage.AlphaVantageProvider, "price", AsyncMock(return_value=15))):
-            client = SyncClient(providers={"custom": Custom()}, alpha_vantage_api_key="key")
+            client = Client(providers={"custom": Custom()}, alpha_vantage_api_key="key")
             self.assertEqual(client.price("IBM").at["IBM", "Price"], 15)
             client.provider = "custom"
             with self.assertRaisesRegex(DataError, "Missing credentials for custom"):
@@ -141,8 +141,8 @@ class MarketFallbackTests(unittest.IsolatedAsyncioTestCase):
 
     def test_sync_market_fallback(self):
         with patch("findatrix.providers.yahoo.YahooProvider.get_info", AsyncMock(return_value={"symbol": "IBM"})):
-            client = SyncClient()
+            client = Client()
             self.assertEqual(client.field_names("IBM"), ["symbol"])
             self.assertEqual(client.fields("IBM"), {"symbol": "IBM"})
             with self.assertRaisesRegex(DataError, "FD_ALPACA_API_KEY"):
-                SyncClient(provider="alpaca").price("IBM")
+                Client(provider="alpaca").price("IBM")

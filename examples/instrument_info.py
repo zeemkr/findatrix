@@ -8,7 +8,7 @@ from xlwings import script
 @script
 async def instrument_info(book: xw.BookAsync):
     output = book.sheets.active
-    client = fd.Client()
+    client = fd.AsyncClient()
     excel_symbol = fd.Symbol("AAPL", book=book)
     excel_info = await excel_symbol.info
     fresh_excel_info = await excel_symbol.get_info()

@@ -10,7 +10,7 @@ from xlwings import script
 @script
 async def write_price(book: xw.BookAsync):
     sheet = book.sheets.active
-    client = fd.Client(provider="excel")
+    client = fd.AsyncClient(provider="excel")
     client.providers["excel"].book = book
     excel_quote = await client.price("AAPL")
     excel_watchlist = await client.price("AAPL, MSFT")

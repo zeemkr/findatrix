@@ -15,7 +15,7 @@ from xlwings import arg, func, script
 
 from ._udf_errors import worksheet_errors, snapshot_status
 from .core import (
-    DEFAULT_FINANCIALS_PROVIDER, Client,
+    DEFAULT_FINANCIALS_PROVIDER, AsyncClient,
     _history_rows, _info_rows, _option, _parse_symbols, _provider_or_default,
     _utc_time, _validate_returns,
 )
@@ -66,11 +66,11 @@ def _market_client(provider):
     provider = _option(_provider_or_default(provider))
     if provider is not None and provider not in ("alpaca", "alpha_vantage", "yahoo"):
         raise ValueError('Choose provider="alpaca", "alpha_vantage", or "yahoo"')
-    return Client(provider=provider)
+    return AsyncClient(provider=provider)
 
 
 def _sec_client():
-    return Client(provider="edgar", providers={"edgar": SecEdgarProvider(use_proxy=True)})
+    return AsyncClient(provider="edgar", providers={"edgar": SecEdgarProvider(use_proxy=True)})
 
 
 def _worksheet_symbols(values):
@@ -188,7 +188,7 @@ async def _event_table(method, symbols, start, end):
 @worksheet_errors
 async def dividends(symbols, start, end):
     """List Alpaca cash and stock dividends by ex-date. End is exclusive."""
-    return await _event_table(Client().dividends, symbols, start, end)
+    return await _event_table(AsyncClient().dividends, symbols, start, end)
 
 
 @func(namespace="fd", name="ACTIONS")
@@ -196,7 +196,7 @@ async def dividends(symbols, start, end):
 @worksheet_errors
 async def actions(symbols, start, end):
     """List all Alpaca corporate actions by event date. End is exclusive."""
-    return await _event_table(Client().actions, symbols, start, end)
+    return await _event_table(AsyncClient().actions, symbols, start, end)
 
 
 @func(namespace="fd", name="SPLITS")
@@ -204,7 +204,7 @@ async def actions(symbols, start, end):
 @worksheet_errors
 async def splits(symbols, start, end):
     """List Alpaca forward and reverse splits by ex-date. End is exclusive."""
-    return await _event_table(Client().splits, symbols, start, end)
+    return await _event_table(AsyncClient().splits, symbols, start, end)
 
 
 @func(namespace="fd", name="SHARES")
@@ -212,7 +212,7 @@ async def splits(symbols, start, end):
 @worksheet_errors
 async def shares(symbols, start, end):
     """List SEC EDGAR shares outstanding by measurement date. End is exclusive."""
-    return await _event_table(Client().shares, symbols, start, end)
+    return await _event_table(AsyncClient().shares, symbols, start, end)
 
 
 @func(namespace="fd", name="MARKETCAP")
@@ -220,7 +220,7 @@ async def shares(symbols, start, end):
 @worksheet_errors
 async def marketcap(symbols, start, end):
     """Estimate daily market cap from Alpaca closes, splits and prior EDGAR filings. End is exclusive."""
-    return await _event_table(Client().marketcap, symbols, start, end)
+    return await _event_table(AsyncClient().marketcap, symbols, start, end)
 
 
 @func(namespace="fd", name="FRED")
@@ -235,7 +235,7 @@ async def marketcap(symbols, start, end):
 async def fred(series_ids, start=None, end=None,
                frequency: FredFrequency = "native"):
     """Download FRED observations without an API key."""
-    result = await Client(provider="fred").fred(
+    result = await AsyncClient(provider="fred").fred(
         _worksheet_symbols(series_ids), _worksheet_date(start) if start else None,
         _worksheet_date(end) if end else None, frequency,
     )
@@ -250,7 +250,7 @@ async def fred(series_ids, start=None, end=None,
 @worksheet_errors
 async def fredinfo(series_id: str):
     """Return keyless FRED metadata as Field and Value rows."""
-    result = await Client(provider="fred").fred_info(series_id)
+    result = await AsyncClient(provider="fred").fred_info(series_id)
     return [list(result.columns), *result.values.tolist()]
 
 
@@ -469,7 +469,7 @@ async def returns(
         ((row[symbol_index], row[price_index]) for row in rows),
         columns=["Symbol", column], dtype=object,
     )
-    result = await Client.returns(history, column, display_name, type, _excel_output=True)
+    result = await AsyncClient.returns(history, column, display_name, type, _excel_output=True)
     return [list(result.columns), *result.values.tolist()]
 
 
@@ -480,9 +480,9 @@ async def returns(
 async def plot(fd, column=None, caller: Caller = _OMITTED_CALLER):
     """Insert or refresh a large picture anchored at the formula cell."""
     data = _plot_data(fd)
-    selected = Client._plot_columns(data, column)
+    selected = AsyncClient._plot_columns(data, column)
     column = selected[0] if len(selected) == 1 else None
-    figure = await Client.plot(data, column)
+    figure = await AsyncClient.plot(data, column)
     if caller is None:
         return figure
     columns = list(dict.fromkeys([*(name for name in ("Symbol", "Date") if name in data), *selected]))
@@ -535,7 +535,7 @@ def update_plot_picture(book: xw.Book, sheet_name: str, address: str,
         return
     sheet = book.sheets[sheet_name]
     encoded = json.loads(payload)
-    figure = Client._plot_figure(_plot_data([encoded["columns"], *encoded["data"]]), column or None)
+    figure = AsyncClient._plot_figure(_plot_data([encoded["columns"], *encoded["data"]]), column or None)
     _place_plot(sheet, address, figure, f"Findatrix Plot {key[2]}")
 
 
@@ -562,6 +562,6 @@ async def insert_plot(book: xw.BookAsync, data_range: str = "A1#", column: str =
         if len(extra) != len(data):
             raise ValueError("The data and extra ranges must have the same number of rows")
         data = [list(left) + list(right) for left, right in zip(data, extra)]
-    figure = await Client.plot(_plot_data(data), column)
+    figure = await AsyncClient.plot(_plot_data(data), column)
     _place_plot(sheet, anchor, figure, "Findatrix Plot")
     await book.flush()
