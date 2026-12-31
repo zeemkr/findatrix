@@ -1,11 +1,63 @@
+import asyncio
 import sys
-from unittest import IsolatedAsyncioTestCase
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from findatrix import ExcelProvider, AsyncClient, DataError, Symbol
+from findatrix import ExcelProvider, AsyncClient, AsyncSymbol, DataError, Symbol
+from findatrix.providers.yahoo import YahooProvider
 
 
-class SymbolTests(IsolatedAsyncioTestCase):
+class SymbolTests(TestCase):
+    def test_excel_cache_and_refresh_in_pyodide(self):
+        book = MagicMock()
+        with (patch("findatrix.sync.sys", SimpleNamespace(platform="emscripten")),
+              patch("findatrix.sync.import_module", return_value=SimpleNamespace(run_sync=asyncio.run)),
+              patch.object(ExcelProvider, "get_info", autospec=True,
+                           side_effect=[{"Price": 1}, {"Price": 2}]) as read):
+            stock = Symbol(" AAPL ", book=book)
+            self.assertEqual(stock.symbol, "AAPL")
+            first = stock.info
+            first["Price"] = 99
+            self.assertEqual(stock.info, {"Price": 1})
+            self.assertEqual(stock.get_info(), {"Price": 2})
+            self.assertEqual(stock.info, {"Price": 2})
+            self.assertEqual(read.await_count, 2)
+            self.assertIs(read.await_args.args[0].book, book)
+
+    def test_yahoo_refresh_error_preserves_cache(self):
+        with patch.object(YahooProvider, "get_info", side_effect=[
+            {"symbol": "BA"}, DataError("offline")
+        ]) as read:
+            stock = Symbol("BA", provider=" Yahoo ")
+            self.assertEqual(stock.info, {"symbol": "BA"})
+            with self.assertRaisesRegex(DataError, "offline"):
+                stock.get_info()
+            self.assertEqual(stock.info, {"symbol": "BA"})
+            self.assertEqual(read.await_count, 2)
+
+    def test_bound_requests_for_both_interfaces(self):
+        with (patch.object(AsyncClient, "history") as history,
+              patch.object(AsyncClient, "financials") as financials):
+            dates = dict(start="2025-01-01", end="2025-04-01")
+            opts = dict(statement="cash_flow", frequency="q", fields=["Revenue"], **dates)
+            for cls in (Symbol, AsyncSymbol):
+                stock = cls("AAPL", provider="yahoo")
+                result = stock.history(frequency="w", **dates)
+                self.assertIs(asyncio.run(result) if cls is AsyncSymbol else result, history.return_value)
+                result = stock.financials(**opts)
+                self.assertIs(asyncio.run(result) if cls is AsyncSymbol else result, financials.return_value)
+                history.assert_awaited_once_with("AAPL", frequency="w", **dates)
+                financials.assert_awaited_once_with("AAPL", **opts)
+                history.reset_mock()
+                financials.reset_mock()
+
+
+class AsyncSymbolTests(IsolatedAsyncioTestCase):
+    async def test_sync_symbol_in_desktop_loop(self):
+        with self.assertRaisesRegex(RuntimeError, "AsyncSymbol"):
+            Symbol("AAPL").get_info()
+
     async def test_excel_price_resolves_unmapped_symbol_and_cleans_up(self):
         for state in ("ValidLinkedData", "DisambiguationNeeded"):
             with self.subTest(state=state):
@@ -39,7 +91,7 @@ class SymbolTests(IsolatedAsyncioTestCase):
         with patch.dict(sys.modules, {"xlwings": xw}), patch.object(
             ExcelProvider, "get_info", AsyncMock(side_effect=[{"Change": 0}, {"Change": 2}])
         ) as read:
-            ba = Symbol("BA")
+            ba = AsyncSymbol("BA")
             first = await ba.info
             first["Change"] = 99
             self.assertEqual(await ba.info, {"Change": 0})
@@ -64,7 +116,7 @@ class SymbolTests(IsolatedAsyncioTestCase):
                 with patch.dict(sys.modules, {"xlwings": MagicMock(OfficeJsError=RuntimeError)}), patch.object(
                     ExcelProvider, "fields", AsyncMock(return_value={"Price": 123})
                 ) as fields:
-                    ba = Symbol("BA", book=book)
+                    ba = AsyncSymbol("BA", book=book)
                     if state == "ValidLinkedData":
                         self.assertEqual(await ba.info, {"Price": 123})
                         fields.assert_awaited_once_with("BA")

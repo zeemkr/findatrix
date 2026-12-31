@@ -9,8 +9,8 @@ from .core import AsyncClient
 
 
 _PYODIDE_ERROR = (
-    "Client requires pyodide.ffi.run_sync and a JSPI-enabled calling context. "
-    "Use await with AsyncClient here."
+    "Synchronous calls require pyodide.ffi.run_sync and a JSPI-enabled calling context. "
+    "Use await with AsyncClient or AsyncSymbol here."
 )
 
 
@@ -42,7 +42,7 @@ def _run(method, *args, **kwargs):
     except RuntimeError:
         pass
     else:
-        raise RuntimeError("Client needs a blocking Python context. Use await with AsyncClient here.")
+        raise RuntimeError("Use a blocking Python context or await with AsyncClient or AsyncSymbol.")
     return asyncio.run(method(*args, **kwargs))
 
 
@@ -66,6 +66,19 @@ class Client:
     def providers(self):
         """Live provider registry, including the configurable Excel provider."""
         return self._client.providers
+
+    @property
+    def yahoo_proxy(self):
+        """Return the Yahoo CORS proxy URL, or None when disabled."""
+        return self._client.yahoo_proxy
+
+    @yahoo_proxy.setter
+    def yahoo_proxy(self, proxy):
+        self._client.yahoo_proxy = proxy
+
+    def reset_yahoo_proxy(self):
+        """Reload the configured Yahoo proxy for this client."""
+        self._client.reset_yahoo_proxy()
 
     def write_price(self, data, *, target, retrieved_on=None):
         """Write price rows with an optional retrieval date to a Studio range."""

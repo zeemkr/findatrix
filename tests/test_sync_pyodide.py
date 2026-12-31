@@ -19,7 +19,34 @@ class PublicClientTests(TestCase):
                 continue
             with self.subTest(method=name):
                 self.assertFalse(inspect.iscoroutinefunction(method))
-                self.assertTrue(inspect.iscoroutinefunction(getattr(AsyncClient, name)))
+                self.assertEqual(inspect.iscoroutinefunction(getattr(AsyncClient, name)),
+                                 name != "reset_yahoo_proxy")
+
+    def test_yahoo_proxy_is_local_and_reset_reads_current_environment(self):
+        with patch.dict("os.environ", {"FD_CORS_PROXY": "https://shared.example/"}, clear=True):
+            client = Client(provider="alpaca", yahoo_proxy=None)
+            other = Client()
+            self.assertIsNone(client.yahoo_proxy)
+            client.yahoo_proxy = "https://custom.example/"
+            with self.assertRaises(ValueError):
+                client.yahoo_proxy = "http://invalid.example/"
+            self.assertEqual(client.providers["yahoo"].proxy, "https://custom.example/")
+            self.assertEqual(other.yahoo_proxy, "https://shared.example/")
+            client.yahoo_proxy = None
+            self.assertIsNone(client.providers["yahoo"].proxy)
+            with patch.dict("os.environ", {"FD_YAHOO_PROXY": "https://yahoo.example/"}):
+                client.reset_yahoo_proxy()
+                self.assertEqual(client.yahoo_proxy, "https://yahoo.example/")
+            client.reset_yahoo_proxy()
+            self.assertEqual(client.yahoo_proxy, other.yahoo_proxy)
+            self.assertEqual(client.provider, "alpaca")
+
+    def test_custom_yahoo_provider_rejects_proxy_configuration(self):
+        client = Client(providers={"yahoo": object()})
+        with self.assertRaisesRegex(DataError, "built-in Yahoo"):
+            client.yahoo_proxy = None
+        with self.assertRaisesRegex(DataError, "built-in Yahoo"):
+            client.reset_yahoo_proxy()
 
 
 class PyodideSyncTests(TestCase):

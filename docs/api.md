@@ -279,7 +279,7 @@ helpers with a linked Stocks cell and sample financial data.
 | `write_history(data, *, target, symbol=None)` | Writes one row per symbol and date. Supply `symbol` for single-symbol history. |
 | `write_financials(data, *, target, transpose=True)` | Writes a financials DataFrame with measures down the rows by default. Use `transpose=False` to keep the original orientation. |
 
-`AsyncClient.yahoo_proxy` and `AsyncClient.reset_yahoo_proxy()` configure the [Yahoo workbook proxy](#request-sizes-and-errors).
+Both clients expose `yahoo_proxy` and `reset_yahoo_proxy()` for the [Yahoo workbook proxy](#request-sizes-and-errors).
 
 ### Excel worksheet functions
 
@@ -710,7 +710,18 @@ See the [financial statements guide](financials.md) for supported frequencies, d
 
 ### Request sizes and errors
 
-For the built-in Yahoo provider, read `client.yahoo_proxy` to inspect the configured URL. Assign an HTTPS proxy URL to change it, or assign `None` to disable it. Invalid URLs raise `ValueError` at assignment. Call `client.reset_yahoo_proxy()` to reload the configured default. An explicit constructor value takes precedence over the environment, including `None` to disable proxy access. These settings apply to Yahoo requests on Pyodide hosts.
+For the built-in Yahoo provider, both `Client` and `AsyncClient` support the same proxy settings without `await`. An explicit constructor value overrides the environment. Changes affect only that client instance. Replace the example URL with a trusted HTTPS proxy.
+
+```python
+from findatrix import Client
+
+client = Client(provider="yahoo")
+client.yahoo_proxy = "https://proxy.example.com/"
+print(client.yahoo_proxy)
+client.reset_yahoo_proxy()
+```
+
+Reset reads `FD_YAHOO_PROXY`, then `FD_CORS_PROXY`, then the built-in default. Invalid URLs raise `ValueError` on assignment. Setting `client.yahoo_proxy = None` disables the proxy, so Yahoo requests in Pyodide raise `DataError` until a proxy is restored. Desktop Python uses direct HTTPS.
 
 Yahoo divides the range into 60-calendar-day windows by default. Set `chunk_days` from 1 through 180 to change that size. Each request includes a one-day UTC margin on both ends and filters back to the requested local trading dates. External calls are sequential. Only the Excel provider needs automatic calculation and permission to add and delete temporary worksheets. Each Excel historical request or quote owns a unique scratch worksheet, removed when the operation exits normally or raises a Python exception.
 
@@ -778,31 +789,42 @@ These methods are optional provider capabilities. With Yahoo they read chart met
 
 ### Get instrument information
 
-Inside an xlwings Studio async script or notebook:
+Use `Symbol` inside a synchronous Studio script with `book: xw.Book`.
 
 ```python
-from findatrix import Symbol
+from findatrix import Client, Symbol
 
 excel_symbol = Symbol("AAPL", book=book)
-excel_info = await excel_symbol.info
-print(excel_info.get("Change"))
-fresh_excel_info = await excel_symbol.get_info()
+excel_info = excel_symbol.info
+fresh_excel_info = excel_symbol.get_info()
+Client().write_info(fresh_excel_info, target=book.sheets.active["A1"])
 
 yahoo_symbol = Symbol("AAPL", provider="yahoo")
-yahoo_info = await yahoo_symbol.info
-print(yahoo_info.get("regularMarketPrice"))
+yahoo_info = yahoo_symbol.info
+history = yahoo_symbol.history(start="2025-01-01", end="2025-02-01")
 ```
 
-`Symbol` defaults to Excel Stocks. If you omit `book`, it obtains the active
-workbook on first use. Awaiting `info` loads and caches the first snapshot.
-Await `get_info()` to fetch a fresh snapshot and update the cache. Excel converts
-the symbol to an English-US linked stock on a request-owned temporary worksheet.
-Unresolved or ambiguous symbols raise an error. Field names and coverage depend
-on the instrument. Field-level Excel errors are retained in the snapshot.
+Use `AsyncSymbol` in async scripts with `book: xw.BookAsync`, in a desktop
+event loop or when the Pyodide host cannot run synchronous calls.
 
-With `provider="yahoo"`, the same interface returns Yahoo chart metadata.
-Both built-in providers require a running Excel host. `Symbol.history()` takes
-the same dates and frequency as `AsyncClient.history()` and uses the bound symbol.
+```python
+from findatrix import AsyncSymbol
+
+apple = AsyncSymbol("AAPL", book=book)
+snapshot = await apple.info
+fresh = await apple.get_info()
+history = await apple.history(start="2025-01-01", end="2025-02-01")
+```
+
+Both classes cache the first snapshot per instance. Reading `info` returns a
+shallow copy. Calling `get_info()` refreshes the cache. Use `history()` and
+`financials()` with the corresponding client options, omitting the bound ticker.
+
+The default Excel provider uses the active Studio workbook if you omit `book`.
+It resolves the instrument on a temporary sheet. Ambiguous or unresolved
+symbols raise an error. Field-level Excel errors remain in the snapshot.
+Yahoo Finance returns chart metadata and works without a workbook.
+Provider support varies by method. Excel Stocks does not supply financial statements.
 
 Excel ticker information resolves bare symbols using STOCKHISTORY in a temporary
 cell. It reads the default listing identifier when Excel returns a qualified
@@ -811,17 +833,17 @@ Multiple matches require a qualified symbol. With no match it tries Excel's
 native Stocks conversion with the original symbol. Explicit MIC:symbol inputs
 skip the history lookup. All data requests on this path use Excel services.
 
-After setting `client.provider = "yahoo"`, `await client.field_names("MSFT")` lists the chart
-metadata keys. `await client.fields("MSFT", ["symbol", "regularMarketPrice"])` reads selected keys from one snapshot. Omit the names for
+After setting `client.provider = "yahoo"`, `client.field_names("MSFT")` lists the chart
+metadata keys. `client.fields("MSFT", ["symbol", "regularMarketPrice"])` reads selected keys from one snapshot. Omit the names for
 all keys. Names are case-sensitive. Missing requested keys return None.
 
 Use `write_info()` to save an instrument snapshot as a `Field | Value` table starting at an Excel cell. Nested dictionaries and lists are written as JSON.
 
 ```python
-client = AsyncClient()
+client = Client()
 sheet = book.sheets.active
-await client.write_info(excel_info, target=sheet["A1"])
-await client.write_info(yahoo_info, target=sheet["D1"])
+client.write_info(excel_info, target=sheet["A1"])
+client.write_info(yahoo_info, target=sheet["D1"])
 ```
 
-[Instrument information script](../examples/instrument_info.py) · [Selected fields script](../examples/instrument_fields.py) · [Available field names script](../examples/instrument_field_names.py) · [Yahoo fields export script](../examples/export_yahoo_fields.py)
+[Synchronous script](../examples/instrument_info.py) and [async script](../examples/instrument_info_async.py) · [Selected fields script](../examples/instrument_fields.py) · [Available field names script](../examples/instrument_field_names.py) · [Yahoo fields export script](../examples/export_yahoo_fields.py)

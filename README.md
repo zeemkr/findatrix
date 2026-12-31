@@ -64,6 +64,24 @@ subscription with access to Excel's financial data features.
 variables, then provider defaults where available. See the
 [credential options and Pyodide setup](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#credentials-and-pyodide).
 
+### One instrument
+
+Use `Symbol` for synchronous calls or `AsyncSymbol` with `await`. Both default
+to Excel Stocks in xlwings Studio. This example uses Yahoo Finance.
+
+```python
+from findatrix import Symbol
+
+apple = Symbol("AAPL", provider="yahoo")
+print(apple.info.get("regularMarketPrice"))
+history = apple.history(start="2025-01-01", end="2025-02-01")
+```
+
+The first `info` read caches the snapshot. Call `get_info()` to refresh it.
+See the [synchronous](https://github.com/zeemkr/findatrix/blob/main/examples/instrument_info.py)
+and [asynchronous](https://github.com/zeemkr/findatrix/blob/main/examples/instrument_info_async.py)
+Studio examples.
+
 ### xlwings Studio workbook script
 
 Run this script on a blank worksheet. It writes prices to A1 and the FRED
@@ -206,6 +224,10 @@ and can miss buybacks or issuance between reports. See the
 Findatrix uses a configurable third-party CORS proxy by default for requests to SEC EDGAR, FRED, and Yahoo Finance in xlwings Studio (both Python clients and Excel worksheet functions). The default proxy is `https://proxy.cors.dev/`. For any proxied provider, the proxy operator can see the queries and returned data. The proxy service is independently operated and may be interrupted, modified, or discontinued at any time without prior notice. Use the proxy at your own risk.
 
 Set `FD_CORS_PROXY` as a Local environment variable in xlwings Studio to choose a shared proxy for SEC EDGAR, FRED, and Yahoo Finance. Set `FD_EDGAR_PROXY`, `FD_FRED_PROXY`, or `FD_YAHOO_PROXY` to override the shared URL for that provider. Workbook scripts use the configured proxy by default.
+
+With either `Client` or `AsyncClient`, use `client.yahoo_proxy` to inspect or override
+the Yahoo proxy for that instance. Call `client.reset_yahoo_proxy()` without
+`await` to reload the configured default. Desktop Yahoo requests use direct HTTPS.
 
 `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, and `FD.HISTORY` use [Alpaca Basic](https://github.com/zeemkr/findatrix/blob/main/docs/api.md#alpaca-basic-setup) when both Alpaca credentials are set. Otherwise, omitting the provider uses Yahoo Finance through the configured CORS proxy in xlwings Studio. Explicitly selecting `"alpaca"` requires both credentials. Findatrix never switches providers after a request fails.
 

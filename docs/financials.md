@@ -13,7 +13,7 @@ The result uses Alpha Vantage field names, such as `totalRevenue` and `netIncome
 ## Yahoo Finance (testing purpose)
 
 With `Client`, set `client.provider = "yahoo"` and call `client.financials("AAPL", statement="balance_sheet")`.
-With `AsyncClient`, await the same call. A Yahoo-backed `Symbol` supports `await symbol.financials(statement="cash_flow")`.
+With `AsyncClient`, await the same call. For a Yahoo-backed `Symbol`, call `symbol.financials(statement="cash_flow")`. With `AsyncSymbol`, await the same call.
 `statement` defaults to `"income"`. All three statements support `"a"` (annual, default) and
 `"q"` (quarterly). Income and cash flow also support `"ttm"` (trailing twelve months).
 Optional `start` and `end`
