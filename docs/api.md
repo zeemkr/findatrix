@@ -2,10 +2,8 @@
 
 Use `Client()` for synchronous calls in desktop scripts and compatible Pyodide sessions. Use `AsyncClient()` with `await` in async code. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, use either client and assign the workbook to `client.providers["excel"].book`.
 
-In regular desktop Python, create `Client()` or `Client(provider="...")` and call its methods directly. With `AsyncClient`, await the same retrieval methods. The available methods
-depend on the provider. The synchronous client uses the same credentials,
-paid settings, and return formats as the async client. In desktop Python
-with an active event loop, use the async `AsyncClient`. In desktop scripts,
+The available methods depend on the provider. In desktop Python
+with an active event loop, use `AsyncClient`. In desktop scripts,
 `Client(provider="yahoo")` and `AsyncClient(provider="yahoo")`
 connect directly over HTTPS without an API key.
 
@@ -165,7 +163,7 @@ prices = await AsyncClient(provider="alpaca").price("AAPL")
 ```
 
 Both clients use the same browser networking and proxy settings. No extra
-`requests` installation is needed. Excel worksheet functions still use `AsyncClient`.
+`requests` installation is needed.
 
 Findatrix uses the same `AsyncClient()` in Python, Pyodide and xlwings Studio.
 Configure `book`, `stock_cells` and `price_field` on the Excel provider.
