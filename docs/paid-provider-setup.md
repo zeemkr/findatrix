@@ -6,8 +6,7 @@ Findatrix supports Alpaca Algo Trader Plus, Alpha Vantage Premium, and managed C
 
 ## Where to put your keys
 
-- **xlwings Studio.** Open **Environment Variables**, add each setting with **Local** scope, then restart the add-in. Keep API keys and secrets out of workbook cells and Python source. Use trusted workbooks because workbook code running in the same add-in can read Local variables. [xlwings Studio environment variables](https://studio.xlwings.org/environment-variables)
-- **Desktop Python.** Set the variables in the environment that starts Python. In PyCharm, open **Run → Edit Configurations**, select the configuration that runs your script, and add them under **Environment variables**. Add the settings to the environment that starts your notebook kernel if you use a notebook.
+Follow [Environment Variables](environment-variables.md) for Windows, macOS, PyCharm and xlwings Studio. Keep secrets in Local settings when sharing workbooks.
 
 ## Alpaca Algo Trader Plus
 

@@ -65,7 +65,7 @@ SEC EDGAR, FRED and Yahoo Finance need no provider key in Excel. For connection 
 
 Findatrix enables dropdowns by default wherever Excel supports them. To disable them, set `FD_ENABLE_DROPDOWNS` to `false` under **Local** in xlwings Studio and restart Studio. Remove the setting or use `true`, `1`, `yes` or `on` to enable dropdowns. Values ignore capitalization and surrounding spaces. Other explicit values disable dropdowns.
 
-**Mac workaround:** After saving `requirements.txt`, click **Update all** in xlwings Studio. If **Restart** or **Update xlwings** reports an error, try **Update all** before disabling dropdowns. Type `=FD.HISTORY(` in a blank cell to check registration.
+For Mac registration issues, see [Troubleshooting](https://investmentstech.com/findatrix/troubleshooting.html).
 
 If Excel reports "Failed to register custom functions" with dropdowns enabled, set `FD_ENABLE_DROPDOWNS` to `false` under **Local** and restart Studio. This overrides any workbook setting. Try typing `=FD.HISTORY(` to check whether Excel recognizes the function.
 
@@ -88,7 +88,7 @@ For a temporary setting, assign `os.environ["FD_EDGAR_USER_AGENT"] = "Example Re
 
 ## Credentials and identification
 
-If neither the Excel formula nor the Python client selects a provider, prices, snapshots, history and instrument fields use Alpaca when both credentials are present. A missing or blank key or secret selects Yahoo Finance, which uses a CORS proxy in xlwings Studio. Explicit provider selections never fall back.
+See [provider selection](provider-compatibility.md#provider-selection) for defaults and fallback rules.
 
 Where a matching option exists, `Client` and `AsyncClient` use an explicit constructor value first, then the environment variable, then the provider default. Keep secrets out of source control, shared notebooks, and worksheet cells.
 

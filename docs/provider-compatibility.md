@@ -12,18 +12,24 @@ unavailable through that interface. The Python columns list data retrieval metho
 | Microsoft Excel (`excel`) | No API key. A qualifying Microsoft 365 subscription and workbook are required. | — | ✓ `fields()`, `field_names()`, `price()`, `history()` with `AsyncClient(provider="excel")` and `client.providers["excel"].book = book` | ✓ Same methods with `Client(provider="excel")` and `client.providers["excel"].book = book` |
 | Yahoo Finance (`yahoo`) | No API key. Worksheet formulas use a CORS proxy. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `AsyncClient` |
 
-`FD.MARKETCAP` and `marketcap()` require both Alpaca and SEC EDGAR. Neither market cap nor splits falls back to Yahoo Finance.
+## Provider selection
 
-**Market defaults.** When the provider is omitted, empty or whitespace-only (including a blank Excel cell), `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY` and their Python equivalents use Alpaca if both credentials are configured. Otherwise they use Yahoo Finance. Explicit provider selections never fall back. Authentication failures and rate limits do not switch providers. In xlwings Studio, Yahoo requests use a third-party proxy. SEC EDGAR is the default for `FD.FINANCIALS`.
-`FD.FILINGS` uses SEC EDGAR. `FD.RETURN` calculates from an existing `FD.HISTORY` spill without another provider request.
+| Request | When the provider is omitted or blank |
+| --- | --- |
+| `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY` and Python `fields()`, `field_names()`, `price()`, `snapshot()`, `history()` | Alpaca if both credentials are available at call time, otherwise Yahoo Finance |
+| Dividends, actions and splits | Alpaca credentials required |
+| Financials, filings and shares | SEC EDGAR |
+| Market capitalization | Alpaca prices and splits plus EDGAR shares |
+| FRED observations and metadata | FRED |
 
-`FD.PLOT` charts existing spill data. Both Python clients offer `returns()` and `plot()` for existing DataFrames. These operations make no provider requests. Plotting requires `matplotlib`.
+In Excel, omitting a provider, referencing a blank cell, or passing an empty
+or whitespace-only string has the same effect. In Python, use `client.provider = None`
+to restore the defaults. Explicit selections never fall back. A rejected key,
+rate limit or failed request never changes the provider.
 
-**Connection setup.** In xlwings Studio, use **Local** environment variables.
-Python clients accept [explicit credentials](api.md#credentials-and-pyodide)
-that override environment variables. In Pyodide, including xlwings Studio,
-Yahoo, EDGAR and FRED use the shared `FD_CORS_PROXY` unless overridden by
-`FD_YAHOO_PROXY`, `FD_EDGAR_PROXY` or `FD_FRED_PROXY`. All three connect
-directly over HTTPS in desktop Python.
+`FD.RETURN`, `FD.PLOT`, `returns()` and `plot()` use existing data without a
+provider request. `FD.FRED_SEARCH` returns a website link.
 
-See [Paid plans and API key setup](paid-provider-setup.md) for provider sign-up and connection instructions.
+See [Environment Variables](environment-variables.md) for credentials and proxy
+settings, [paid plans](paid-provider-setup.md) for subscriptions, and the
+[Python API](api.md#credentials-and-pyodide) for constructor options.
