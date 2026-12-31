@@ -1,4 +1,4 @@
-"""Blocking access to Findatrix's workbook-independent providers."""
+"""Synchronous access to Findatrix providers and Studio workbook exports."""
 
 import asyncio
 from importlib import import_module
@@ -61,6 +61,27 @@ class Client:
     @provider.setter
     def provider(self, value: str | None):
         self._client.provider = value
+
+    @property
+    def providers(self):
+        """Live provider registry, including the configurable Excel provider."""
+        return self._client.providers
+
+    def write_price(self, data, *, target, retrieved_on=None):
+        """Write price rows with an optional retrieval date to a Studio range."""
+        return _run(self._client.write_price, data, target=target, retrieved_on=retrieved_on)
+
+    def write_history(self, data, *, target, symbol=None):
+        """Write one row per symbol and date to a Studio range."""
+        return _run(self._client.write_history, data, target=target, symbol=symbol)
+
+    def write_info(self, data, *, target):
+        """Write a Field and Value table to a Studio range."""
+        return _run(self._client.write_info, data, target=target)
+
+    def write_financials(self, data, *, target, transpose=True):
+        """Write a statement with measures down the rows by default."""
+        return _run(self._client.write_financials, data, target=target, transpose=transpose)
 
     def price(self, symbol):
         """Return latest prices in a DataFrame indexed by symbol."""

@@ -1,6 +1,6 @@
 # API and provider guide
 
-Use `Client()` for synchronous calls in desktop scripts and compatible Pyodide sessions. Use `AsyncClient()` with `await` in async code. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, use `AsyncClient` and assign the workbook to `client.providers["excel"].book`.
+Use `Client()` for synchronous calls in desktop scripts and compatible Pyodide sessions. Use `AsyncClient()` with `await` in async code. With no provider specified, market methods use Alpaca with a configured key and secret, or Yahoo Finance otherwise. Financials and filings use SEC EDGAR, and FRED methods use FRED. Set `provider` in the constructor or assign `client.provider` before a request. For linked Stocks data, use either client and assign the workbook to `client.providers["excel"].book`.
 
 In regular desktop Python, create `Client()` or `Client(provider="...")` and call its methods directly. With `AsyncClient`, await the same retrieval methods. The available methods
 depend on the provider. The synchronous client uses the same credentials,
@@ -116,9 +116,9 @@ and a [custom provider with sample data](../examples/custom_provider.py).
 #### Advanced workbook scripts
 
 Use [the async version](../examples/market_data_async.py) when the host cannot
-run synchronous Pyodide calls. For [linked Excel Stocks](../examples/linked_prices.py)
-or [history export helpers](../examples/write_history.py), use `AsyncClient`
-with `xw.BookAsync`. Await each data request and workbook helper.
+run synchronous Pyodide calls. Both clients support linked Excel Stocks
+and workbook export helpers. With `AsyncClient` and `xw.BookAsync`, await
+each data request and workbook helper.
 
 ```python
 import xlwings as xw
@@ -245,9 +245,32 @@ figure = await client.plot(history, "Close")
 figure = sync_client.plot(returns, "Return close")
 ```
 
-### AsyncClient workbook helpers
+### Workbook helpers
 
-These methods are async and use xlwings Studio workbook ranges.
+Pass a range from the current xlwings Studio workbook as `target`. In a
+synchronous script use `Client` with `xw.Book`. In an async script use
+`AsyncClient` with `xw.BookAsync` and await each helper. Writing data from
+other providers requires only the target range. For Excel data, set the
+workbook on the Excel provider as shown below.
+
+```python
+import xlwings as xw
+from xlwings import script
+from findatrix import Client
+
+
+@script
+def excel_prices(book: xw.Book):
+    client = Client(provider="excel")
+    client.providers["excel"].book = book
+    sheet = book.sheets.active
+    client.write_price(client.price(["AAPL", "MSFT"]), target=sheet["A1"])
+    history = client.history("AAPL", start="2025-01-01", end="2025-02-01")
+    client.write_history(history, target=sheet["E1"], symbol="AAPL")
+```
+
+The [Excel workbook example](../examples/excel_workbook.py) exercises all four
+helpers with a linked Stocks cell and sample financial data.
 
 | Method | What it does |
 | --- | --- |
@@ -567,16 +590,16 @@ Restart xlwings Studio after changing files in the mounted source folder so Pyth
 Excel resolves each symbol and creates a temporary linked Stocks cell to read its quote. Yahoo quotes use chart metadata.
 
 ```python
-from findatrix import AsyncClient
+from findatrix import Client
 
-client = AsyncClient(provider="excel")
+client = Client(provider="excel")
 client.providers["excel"].book = book
 
-apple_price = await client.price("AAPL")
+apple_price = client.price("AAPL")
 apple_value = apple_price.at["AAPL", "Price"]
-watchlist = await client.price(["AAPL", "MSFT"])
+watchlist = client.price(["AAPL", "MSFT"])
 client.provider = "yahoo"
-yahoo_watchlist = await client.price("AAPL, MSFT")
+yahoo_watchlist = client.price("AAPL, MSFT")
 client.provider = "excel"
 ```
 
@@ -590,9 +613,9 @@ excel = ExcelProvider(
     stock_cells={"AAPL": ("Quotes", "A1"), "MSFT": ("Quotes", "A2")},
 )
 
-mapped_client = AsyncClient(provider="excel", providers={"excel": excel})
-apple_price = await mapped_client.price("AAPL")
-watchlist = await mapped_client.price("AAPL, MSFT")
+mapped_client = Client(provider="excel", providers={"excel": excel})
+apple_price = mapped_client.price("AAPL")
+watchlist = mapped_client.price("AAPL, MSFT")
 ```
 
 Prices are in each instrument's currency, and source update times may differ. The table has one row per unique symbol in first-seen order. The first failure raises. Findatrix leaves the mapped cells intact. Set `excel.price_field` to the localized price field shown by Excel when needed.
@@ -606,10 +629,10 @@ Use each provider's symbol syntax, such as `XNAS:MSFT` for Excel. The same clien
 ```python
 dates = {"start": "2024-01-01", "end": "2024-02-01"}
 
-apple_history = await client.history("AAPL", **dates)
+apple_history = client.history("AAPL", **dates)
 apple_close = apple_history["Close"]
 
-history = await client.history("AAPL, MSFT", **dates)
+history = client.history("AAPL, MSFT", **dates)
 closing_prices = history["Close"]
 ```
 
@@ -622,7 +645,7 @@ Alpaca bars and Excel STOCKHISTORY cover only the requested range. Findatrix can
 By default, the first failure raises. With `on_error="collect"`, `history()` continues after a symbol raises `DataError` and returns the data alongside a dictionary of exceptions keyed by failed symbol. Invalid arguments still raise. If every symbol fails, the DataFrame has an empty `Date` index. A single-symbol request keeps its flat field columns, and a multi-symbol request has empty `(Field, Symbol)` columns.
 
 ```python
-history, errors = await client.history("AAPL, MSFT", **dates, on_error="collect")
+history, errors = client.history("AAPL, MSFT", **dates, on_error="collect")
 ```
 
 Findatrix builds weekly (`w`) and monthly (`m`) bars from daily data. Each bar uses the first row's open, maximum high, minimum low, final row's close and adjusted close, and sum of reported volume. Bars are labeled with their calendar Monday or first day of the month, which can precede the requested start. Boundary bars include only requested dates. Holidays and missing sessions remain unfilled.
@@ -635,11 +658,11 @@ Findatrix builds weekly (`w`) and monthly (`m`) bars from daily data. Each bar u
 
 ```python
 sheet = book.sheets.active
-quote = await client.price("AAPL")
-await client.write_price(quote, target=sheet["A1"])
+quote = client.price("AAPL")
+client.write_price(quote, target=sheet["A1"])
 
-history = await client.history("AAPL, MSFT", **dates)
-await client.write_history(history, target=sheet["A4"])
+history = client.history("AAPL, MSFT", **dates)
+client.write_history(history, target=sheet["A4"])
 ```
 
 [Latest quote export script](../examples/write_price.py) · [History export script](../examples/write_history.py)
@@ -669,7 +692,7 @@ measures down the rows and dates across the columns.
 
 ```python
 sheet = book.sheets.active
-sheet["A1"].value = income.T
+client.write_financials(income, target=sheet["A1"])
 ```
 
 In an advanced async workbook script, use `AsyncClient.write_financials()`.
@@ -727,13 +750,13 @@ select the cell, choose **Stocks** on the **Data** tab, and confirm the match.
 Map the linked cell when creating the client. These reads leave it intact.
 
 ```python
-client = AsyncClient(provider="excel")
+client = Client(provider="excel")
 client.providers["excel"].book = book
 client.providers["excel"].stock_cells = {"AAPL": ("Quotes", "A1")}
-names = await client.field_names("AAPL")                       # list[str]
-all_values = await client.fields("AAPL")                       # dict
-selected = await client.fields("AAPL", ["Change", "Market cap", "P/E"])
-change = (await client.fields("AAPL", "Change"))["Change"]      # A1.Change
+names = client.field_names("AAPL")                       # list[str]
+all_values = client.fields("AAPL")                       # dict
+selected = client.fields("AAPL", ["Change", "Market cap", "P/E"])
+change = (client.fields("AAPL", "Change"))["Change"]      # A1.Change
 ```
 
 Discovery reads the linked cell's actual property names through the xlwings Studio

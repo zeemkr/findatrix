@@ -9,7 +9,7 @@ unavailable through that interface. The Python columns list data retrieval metho
 | Alpha Vantage (`alpha_vantage`) | Yes. `FD_ALPHA_VANTAGE_API_KEY`. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `AsyncClient` |
 | SEC EDGAR (`edgar`) | No API key. Desktop Python requires `edgar_user_agent` or `FD_EDGAR_USER_AGENT`. | ✓ `FD.INFO`, `FD.FINANCIALS`, `FD.FILINGS`, `FD.SHARES` | ✓ `fields()`, `field_names()`, `financials()`, `filings()`, `shares()` | ✓ Same as `AsyncClient` |
 | FRED (`fred`) | No API key. xlwings Studio uses its configured CORS proxy. | ✓ `FD.FRED`, `FD.FRED_INFO`, `FD.FRED_SEARCH` | ✓ `fred()`, `fred_info()` | ✓ Same as `AsyncClient` |
-| Microsoft Excel (`excel`) | No API key. A qualifying Microsoft 365 subscription and workbook are required. | — | ✓ `fields()`, `field_names()`, `price()`, `history()` with `AsyncClient(provider="excel")` and `client.providers["excel"].book = book` | — |
+| Microsoft Excel (`excel`) | No API key. A qualifying Microsoft 365 subscription and workbook are required. | — | ✓ `fields()`, `field_names()`, `price()`, `history()` with `AsyncClient(provider="excel")` and `client.providers["excel"].book = book` | ✓ Same methods with `Client(provider="excel")` and `client.providers["excel"].book = book` |
 | Yahoo Finance (`yahoo`) | No API key. Worksheet formulas use a CORS proxy. | ✓ `FD.INFO`, `FD.PRICE`, `FD.SNAPSHOT`, `FD.HISTORY`, `FD.FINANCIALS` | ✓ `fields()`, `field_names()`, `price()`, `snapshot()`, `history()`, `financials()` | ✓ Same as `AsyncClient` |
 
 `FD.MARKETCAP` and `marketcap()` require both Alpaca and SEC EDGAR. Neither market cap nor splits falls back to Yahoo Finance.

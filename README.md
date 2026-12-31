@@ -56,7 +56,7 @@ client.provider = None  # Restore method-specific defaults
 Use `AsyncClient` with `await` in async applications, notebooks with a running
 event loop, and Pyodide sessions without synchronous support. Excel worksheet
 functions use `AsyncClient` internally.
-For Excel data, create `client = AsyncClient(provider="excel")` and assign
+For Excel data in a synchronous Studio script, create `client = Client(provider="excel")` and assign
 `client.providers["excel"].book = book`. This requires a qualifying Microsoft 365
 subscription with access to Excel's financial data features.
 
@@ -88,8 +88,10 @@ def load_market_data(book: xw.Book):
     sheet["D1"].value = yields
 ```
 
-For linked Stocks data, workbook export helpers, or hosts without synchronous
-Pyodide support, use `AsyncClient` with `xw.BookAsync` and `await`.
+Both clients support linked Stocks data and the workbook helpers `write_price()`,
+`write_history()`, `write_info()`, and `write_financials()`. See the
+[Excel workbook example](https://github.com/zeemkr/findatrix/blob/main/examples/excel_workbook.py).
+For hosts without synchronous Pyodide support, use `AsyncClient` with `xw.BookAsync` and `await`.
 See the [advanced async workbook example](https://github.com/zeemkr/findatrix/blob/main/examples/market_data_async.py).
 
 Both clients treat `provider=""` and whitespace-only names like `provider=None`.

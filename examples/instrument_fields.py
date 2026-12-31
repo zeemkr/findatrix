@@ -9,4 +9,4 @@ from xlwings import script
 def instrument_fields(book: xw.Book, symbol: str = "MSFT"):
     client = fd.Client(provider="yahoo")
     fields = client.fields(symbol, ["symbol", "regularMarketPrice"])
-    book.sheets.active["A1"].value = [["Field", "Value"], *map(list, fields.items())]
+    client.write_info(fields, target=book.sheets.active["A1"])

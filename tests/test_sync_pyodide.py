@@ -1,9 +1,11 @@
 import asyncio
 import inspect
+from datetime import date
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import pandas as pd
 import findatrix
 from findatrix import AsyncClient, Client, DataError
 
@@ -26,6 +28,62 @@ class PyodideSyncTests(TestCase):
         self.ffi = SimpleNamespace(run_sync=asyncio.run)
         self.enterContext(patch("findatrix.sync.sys", SimpleNamespace(platform="emscripten")))
         self.loader = self.enterContext(patch("findatrix.sync.import_module", return_value=self.ffi))
+
+    def test_excel_read_and_export(self):
+        book = MagicMock()
+        book.flush = AsyncMock()
+        sheet = book.sheets.add.return_value
+        read = AsyncMock(side_effect=[
+            105, [[105]], 45293, 1, 25569, [[45293, 100, 110, 99, 105, 1234]],
+        ])
+        sheet.__getitem__.return_value.options.return_value.get_value = read
+        self.client.provider = "excel"
+        excel = self.client.providers["excel"]
+        excel.book = book
+        excel.stock_cells = {"AAPL": ("Quotes", "A1")}
+        quote = self.client.price("AAPL")
+        fields = self.client.fields("AAPL", "Price")
+        history = self.client.history("AAPL", start="2024-01-02", end="2024-01-03")
+        self.assertEqual(sheet.delete.call_count, 3)
+        target = book.sheets.active["B2"]
+        target.sheet.book = book
+        book.flush.reset_mock()
+        self.client.write_price(quote, target=target, retrieved_on="2024-01-02")
+        self.assertEqual(target.value[1], ["AAPL", date(2024, 1, 2), 105])
+        self.client.write_info(fields, target=target)
+        self.assertEqual(target.value, [["Field", "Value"], ["Price", 105]])
+        self.client.write_history(history, target=target, symbol="AAPL")
+        self.assertEqual(target.value[1], ["AAPL", pd.Timestamp("2024-01-02"),
+                                           105, None, 100, 110, 99, 1234])
+        statement = pd.DataFrame({"Revenue": [10, 12]})
+        self.client.write_financials(statement, target=target)
+        pd.testing.assert_frame_equal(target.value, statement.T)
+        self.client.write_financials(statement, target=target, transpose=False)
+        self.assertIs(target.value, statement)
+        self.assertEqual(book.flush.await_count, 5)
+
+    def test_excel_registry_and_officejs(self):
+        book = MagicMock()
+        ctx = MagicMock()
+        book.officejs.return_value.__aenter__.return_value = ctx
+        ctx.sync = AsyncMock()
+        cell = ctx.workbook.worksheets.getItem.return_value.getRange.return_value
+        cell.valuesAsJsonLocal = [[{"properties": {"Price": {}}}]]
+        provider = findatrix.ExcelProvider(book, stock_cells={"BA": ("Quotes", "B1")})
+        client = Client(provider="excel", providers={"excel": provider})
+        self.assertIs(client.providers["excel"], provider)
+        with patch.dict("sys.modules", {"xlwings": MagicMock(OfficeJsError=RuntimeError)}):
+            self.assertEqual(client.field_names("BA"), ["Price"])
+        ctx.sync.assert_awaited_once()
+
+    def test_excel_errors_propagate(self):
+        self.client.provider = "excel"
+        with self.assertRaisesRegex(DataError, "book"):
+            self.client.price("MSFT")
+        target = MagicMock()
+        target.sheet.book.flush = AsyncMock(side_effect=RuntimeError("Excel unavailable"))
+        with self.assertRaisesRegex(RuntimeError, "Excel unavailable"):
+            self.client.write_info({}, target=target)
 
     def test_history_arguments_and_result(self):
         expected = object()

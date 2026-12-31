@@ -32,5 +32,5 @@ def financial_statements(book: xw.Book):
             target.value = "No observations returned"
             row += 3
         else:
-            target.value = data.T
+            client.write_financials(data, target=target)
             row += len(data.columns) + 3
